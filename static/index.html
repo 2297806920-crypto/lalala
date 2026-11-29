@@ -988,7 +988,7 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
       </div>
     </div>
     <div class="transport-spacer" aria-hidden="true"></div>
-    <div class="audio-state" id="audioState"><span class="audio-led" id="audioLed"></span><span id="audioStateText">音频待启动</span></div>
+    <div class="audio-state" id="audioState"><span class="audio-led" id="audioLed"></span><span id="audioStateText">安全限幅 · 待启动</span></div>
   </div>
 </header>
 
@@ -1389,7 +1389,7 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
       </div>
       <div class="help-block">
         <h3>2. 听编曲</h3>
-        <p>点击播放即可听到钢琴或吉他、贝斯、鼓与旋律。轨道上的 M/S 与音量实时生效。修改 BPM 时，若正在播放，会从当前位置按新速度重新对齐。浏览器需要一次用户交互才能启动 Web Audio。</p>
+        <p>点击播放即可听到钢琴或吉他、贝斯、鼓与旋律。轨道上的 M/S 与音量实时生效。修改 BPM 时，若正在播放，会从当前位置按新速度重新对齐。浏览器需要一次用户交互才能启动 Web Audio。内建安全限幅与柔化处理；戴耳机时请先把系统音量调低，再逐步加到舒适音量。</p>
       </div>
       <div class="help-block">
         <h3>3. 编辑旋律</h3>
@@ -2450,7 +2450,7 @@ const AudioEngine = {
     try {
       if (!this.ctx) this.init();
       if (this.ctx.state === "suspended") await this.ctx.resume();
-      setAudioUi(true, this.ctx.state === "running" ? "音频已就绪" : "音频待启动");
+      setAudioUi(true, this.ctx.state === "running" ? "安全限幅 · 已启用" : "安全限幅 · 待启动");
       return this.ctx;
     } catch (err) {
       console.error("[ChordLab] AudioContext unavailable", err);
@@ -2472,31 +2472,63 @@ const AudioEngine = {
     this.analyser = ac.createAnalyser();
     this.analyser.fftSize = 1024;
     this.analyser.smoothingTimeConstant = .55;
+
+    // A dedicated transport fader allows pause / stop / reschedule to fade all
+    // scheduled voices instead of hard-cutting hundreds of oscillators at once.
+    // Hard cuts were the source of loud click transients.
+    this.transportBus = ac.createGain();
+    this.transportBus.gain.value = 1;
+    this.transportBus.connect(this.masterInput);
+    this._transportFadeToken = 0;
+    this._transportResetTimer = null;
+
+    // Protective output conditioning: remove rumble, soften the most piercing
+    // high band, cap the final output below 0 dBFS, and leave headroom for the
+    // student's headphones.
+    this.safetyHighpass = ac.createBiquadFilter();
+    this.safetyHighpass.type = "highpass";
+    this.safetyHighpass.frequency.value = 30;
+    this.safetyHighpass.Q.value = .707;
+    this.safetyShelf = ac.createBiquadFilter();
+    this.safetyShelf.type = "highshelf";
+    this.safetyShelf.frequency.value = 6500;
+    this.safetyShelf.gain.value = -3.5;
+    this.safetyLowpass = ac.createBiquadFilter();
+    this.safetyLowpass.type = "lowpass";
+    this.safetyLowpass.frequency.value = 15500;
+    this.safetyLowpass.Q.value = .5;
+    this.safetyTrim = ac.createGain();
+    this.safetyTrim.gain.value = .58;
+
     this.compressor = ac.createDynamicsCompressor();
-    this.compressor.threshold.value = -20;
-    this.compressor.knee.value = 18;
-    this.compressor.ratio.value = 3.5;
+    this.compressor.threshold.value = -22;
+    this.compressor.knee.value = 16;
+    this.compressor.ratio.value = 4;
     this.compressor.attack.value = 0.004;
-    this.compressor.release.value = 0.20;
+    this.compressor.release.value = 0.22;
     this.limiter = ac.createDynamicsCompressor();
-    this.limiter.threshold.value = -2.5;
+    this.limiter.threshold.value = -6;
     this.limiter.knee.value = 0;
     this.limiter.ratio.value = 20;
-    this.limiter.attack.value = 0.001;
-    this.limiter.release.value = 0.07;
+    this.limiter.attack.value = 0.002;
+    this.limiter.release.value = 0.12;
     const softClip = ac.createWaveShaper();
     const curve = new Float32Array(2048);
     for (let i = 0; i < curve.length; i++) {
       const x = i / (curve.length - 1) * 2 - 1;
-      curve[i] = Math.tanh(x * 1.4);
+      curve[i] = Math.tanh(x * 1.25);
     }
     softClip.curve = curve;
     softClip.oversample = "2x";
-    this.masterInput.connect(this.compressor);
+    this.masterInput.connect(this.safetyHighpass);
+    this.safetyHighpass.connect(this.compressor);
     this.compressor.connect(this.limiter);
-    this.limiter.connect(softClip);
-    softClip.connect(ac.destination);
-    softClip.connect(this.analyser);
+    this.limiter.connect(this.safetyShelf);
+    this.safetyShelf.connect(this.safetyLowpass);
+    this.safetyLowpass.connect(softClip);
+    softClip.connect(this.safetyTrim);
+    this.safetyTrim.connect(ac.destination);
+    this.safetyTrim.connect(this.analyser);
 
     TRACK_DEFS.forEach((track, idx) => {
       const gain = ac.createGain();
@@ -2504,14 +2536,14 @@ const AudioEngine = {
       const pan = track.id === "guide" ? -0.18 : track.id === "accomp" ? 0.08 : track.id === "melody" ? 0.16 : track.id === "bass" ? -0.05 : 0;
       panner.pan.value = pan;
       gain.connect(panner);
-      panner.connect(this.masterInput);
+      panner.connect(this.transportBus);
       this.trackGains[track.id] = gain;
       this.trackPanners[track.id] = panner;
       gain.gain.value = 0;
     });
 
     this.auditionGain = ac.createGain();
-    this.auditionGain.gain.value = .75;
+    this.auditionGain.gain.value = .48;
     this.auditionGain.connect(this.masterInput);
 
     this.pianoWave = this.makeWave([0, 1, .56, .33, .21, .135, .084, .054, .034, .021, .014, .009]);
@@ -2520,9 +2552,9 @@ const AudioEngine = {
     this.noiseBuffer = this.makeNoiseBuffer(2);
     this.initialized = true;
     this.updateMix(true);
-    setAudioUi(true, "音频已就绪");
+    setAudioUi(true, "安全限幅 · 已启用");
     this.ctx.addEventListener?.("statechange", () => {
-      setAudioUi(this.ctx?.state === "running", this.ctx?.state === "running" ? "音频已就绪" : "音频暂停");
+      setAudioUi(this.ctx?.state === "running", this.ctx?.state === "running" ? "安全限幅 · 已启用" : "安全限幅 · 暂停");
     });
   },
 
@@ -2601,6 +2633,62 @@ const AudioEngine = {
       try { src.stop(now); } catch (_) { try { src.stop(); } catch (_) {} }
     }
     set.clear();
+  },
+
+  /** Schedule a short fade-in after the old-voice fade-out completed. */
+  primeTransportStart(audioStartTime) {
+    if (!this.ctx || !this.transportBus) return;
+    const gain = this.transportBus.gain;
+    const now = this.ctx.currentTime;
+    this._transportFadeToken++;
+    if (this._transportResetTimer) {
+      clearTimeout(this._transportResetTimer);
+      this._transportResetTimer = null;
+    }
+    try {
+      // Keep the already-scheduled fade-to-silence; do not jump abruptly to 0.
+      // Then hold silence until the old voices have stopped, and fade the new
+      // pass in over ~30 ms.
+      gain.linearRampToValueAtTime(.0001, Math.max(now + .02, audioStartTime - .012));
+      gain.linearRampToValueAtTime(1, audioStartTime + .03);
+    } catch (_) {}
+  },
+
+  /** Fade the transport bus and stop every scheduled voice after the ramp. */
+  fadeTransportOutAndStop(set) {
+    if (!this.ctx || !this.transportBus || !set || !set.size) {
+      if (set) set.clear();
+      return;
+    }
+    const gain = this.transportBus.gain;
+    const now = this.ctx.currentTime;
+    const stopAt = now + .055;
+    const token = ++this._transportFadeToken;
+    if (this._transportResetTimer) {
+      clearTimeout(this._transportResetTimer);
+      this._transportResetTimer = null;
+    }
+    try {
+      if (typeof gain.cancelAndHoldAtTime === "function") gain.cancelAndHoldAtTime(now);
+      else {
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(Math.max(.0001, gain.value), now);
+      }
+      gain.linearRampToValueAtTime(.0001, now + .045);
+    } catch (_) {}
+    for (const src of Array.from(set)) {
+      try { src.stop(stopAt); } catch (_) {}
+    }
+    set.clear();
+    this._transportResetTimer = setTimeout(() => {
+      if (token !== this._transportFadeToken || !this.ctx) return;
+      const current = this.transportBus.gain;
+      try {
+        current.cancelScheduledValues(this.ctx.currentTime);
+        current.setValueAtTime(1, this.ctx.currentTime);
+      } catch (_) {}
+      this._transportResetTimer = null;
+    }, 95);
   },
 
   stopAudition() {
@@ -2910,7 +2998,7 @@ const AudioEngine = {
       osc.frequency.exponentialRampToValueAtTime(43, when + .13);
       const env = ac.createGain();
       env.gain.setValueAtTime(.0001, when);
-      env.gain.linearRampToValueAtTime(.85 * v, when + .005);
+      env.gain.linearRampToValueAtTime(.55 * v, when + .005);
       env.gain.exponentialRampToValueAtTime(.0001, when + .38);
       osc.connect(env);
       env.connect(dest);
@@ -2921,7 +3009,7 @@ const AudioEngine = {
       hp.type = "highpass";
       hp.frequency.value = 1200;
       const ge = ac.createGain();
-      ge.gain.setValueAtTime(.13 * v, when);
+      ge.gain.setValueAtTime(.06 * v, when);
       ge.gain.exponentialRampToValueAtTime(.0001, when + .024);
       click.connect(hp);
       hp.connect(ge);
@@ -2939,7 +3027,7 @@ const AudioEngine = {
       hp.frequency.value = 430;
       const env = ac.createGain();
       env.gain.setValueAtTime(.0001, when);
-      env.gain.linearRampToValueAtTime(.30 * v, when + .002);
+      env.gain.linearRampToValueAtTime(.16 * v, when + .002);
       env.gain.exponentialRampToValueAtTime(.0001, when + .19);
       noise.connect(hp);
       hp.connect(bp);
@@ -2951,7 +3039,7 @@ const AudioEngine = {
       tone.frequency.setValueAtTime(188, when);
       tone.frequency.exponentialRampToValueAtTime(118, when + .07);
       const te = ac.createGain();
-      te.gain.setValueAtTime(.12 * v, when);
+      te.gain.setValueAtTime(.06 * v, when);
       te.gain.exponentialRampToValueAtTime(.0001, when + .09);
       tone.connect(te);
       te.connect(dest);
@@ -2970,7 +3058,7 @@ const AudioEngine = {
       const env = ac.createGain();
       const len = open ? .27 : .038;
       env.gain.setValueAtTime(.0001, when);
-      env.gain.linearRampToValueAtTime((open ? .12 : .095) * v, when + .001);
+      env.gain.linearRampToValueAtTime((open ? .06 : .045) * v, when + .001);
       env.gain.exponentialRampToValueAtTime(.0001, when + len);
       noise.connect(hp);
       hp.connect(bp);
@@ -2986,11 +3074,11 @@ const AudioEngine = {
       bp.Q.value = 1.2;
       const env = ac.createGain();
       env.gain.setValueAtTime(.0001, when);
-      env.gain.linearRampToValueAtTime(.22 * v, when + .002);
-      env.gain.exponentialRampToValueAtTime(.02, when + .018);
-      env.gain.setValueAtTime(.18 * v, when + .028);
-      env.gain.exponentialRampToValueAtTime(.015, when + .04);
-      env.gain.setValueAtTime(.15 * v, when + .052);
+      env.gain.linearRampToValueAtTime(.12 * v, when + .002);
+      env.gain.exponentialRampToValueAtTime(.012, when + .018);
+      env.gain.setValueAtTime(.1 * v, when + .028);
+      env.gain.exponentialRampToValueAtTime(.009, when + .04);
+      env.gain.setValueAtTime(.08 * v, when + .052);
       env.gain.exponentialRampToValueAtTime(.0001, when + .19);
       noise.connect(bp);
       bp.connect(env);
@@ -3003,7 +3091,7 @@ const AudioEngine = {
       osc.frequency.exponentialRampToValueAtTime(105, when + .22);
       const env = ac.createGain();
       env.gain.setValueAtTime(.0001, when);
-      env.gain.linearRampToValueAtTime(.30 * v, when + .004);
+      env.gain.linearRampToValueAtTime(.18 * v, when + .004);
       env.gain.exponentialRampToValueAtTime(.0001, when + .28);
       osc.connect(env);
       env.connect(dest);
@@ -3816,8 +3904,9 @@ const Transport = {
   },
 
   stopVoices() {
-    AudioEngine.stopSourceSet(this.voices);
+    const oldVoices = this.voices;
     this.voices = new Set();
+    AudioEngine.fadeTransportOutAndStop(oldVoices);
   },
 
   clearTimers() {
@@ -3870,6 +3959,8 @@ const Transport = {
     this.lastUnit = -1;
     this.nextCycleIndex = 0;
     this.naturalEndPending = false;
+
+    AudioEngine.primeTransportStart(t0);
 
     // partial current pass
     this.schedulePass(this.startBeat, t0, total, spb, session, true);
@@ -7810,12 +7901,12 @@ function boot() {
   let bootMessage = "";
   if (restored) {
     state = restored;
-    bootMessage = "已恢复上次自动保存的练习。点击播放即可继续。";
+    bootMessage = "已恢复上次自动保存的练习。戴耳机请先调低系统音量，再点击播放。";
     if (!lastAutoSaveAt) lastAutoSaveAt = Date.now();
   } else {
     state = createDemoState();
     lastAutoSaveAt = null;
-    bootMessage = "C 大调八小节演示已就绪。点击播放，或直接改写和弦。";
+    bootMessage = "演示已就绪。为保护听力，请先把系统音量调低，再点击播放。";
   }
   ensureABSlots();
   // Keep the manual-save clock visible if a manual save exists, but do not load it at boot.
