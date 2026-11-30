@@ -183,7 +183,10 @@ input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;hei
 input[type="range"]::-moz-range-thumb{width:9px;height:9px;border:2px solid #0d141b;border-radius:50%;background:#d9e6ee}
 input[type="range"]:focus-visible{outline-offset:3px}
 .audio-state{display:flex;align-items:center;gap:6px;color:var(--faint);font-size:10px;white-space:nowrap;padding-left:3px;flex:0 0 auto}
-.audio-led{width:6px;height:6px;border-radius:50%;background:var(--faint);transition:background .2s,box-shadow .2s}
+.audio-state-btn{border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:5px 8px;min-height:28px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+.audio-state-btn:hover{border-color:var(--accent-line);color:var(--text);background:var(--panel-2)}
+.audio-state-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.audio-led{width:6px;height:6px;border-radius:50%;background:var(--faint);transition:background .2s,box-shadow .2s;flex:0 0 auto}
 .audio-led.live{background:var(--accent);box-shadow:0 0 7px rgba(88,211,195,.55)}
 .transport-spacer{flex:1 1 auto;min-width:4px}
 .transpose-group{min-width:95px}
@@ -676,7 +679,12 @@ textarea{min-height:57px;font-family:var(--mono);font-size:10.5px}
 .toast.error{border-left-color:var(--danger)}
 .toast.warn{border-left-color:var(--warn)}
 dialog{
-  max-width:min(92vw,520px);width:100%;border:1px solid var(--line-bright);border-radius:10px;padding:0;
+  /* The app is embedded in a fixed 920px Streamlit iframe. A vertically centered
+     dialog can land under the host page's bottom bar on short screens, so anchor
+     it in the upper-middle of the iframe and keep its own height bounded. */
+  position:fixed;inset:auto 0 auto 0;top:clamp(16px,12vh,112px);margin:0 auto;
+  max-width:min(92vw,520px);width:100%;max-height:calc(100vh - 28px);overflow:auto;
+  border:1px solid var(--line-bright);border-radius:10px;padding:0;
   background:var(--panel);color:var(--text);box-shadow:0 30px 90px rgba(0,0,0,.55);
 }
 dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
@@ -685,7 +693,7 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
 .dialog-title{font-size:16px;font-weight:680;margin:3px 0 5px}
 .dialog-message{font-size:11.5px;color:var(--muted);line-height:1.65;margin:0;white-space:pre-line}
 .dialog-extra{margin-top:11px;font-size:10px;color:var(--muted);line-height:1.6}
-.dialog-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;padding:11px 18px;border-top:1px solid var(--line-soft);background:rgba(255,255,255,.015)}
+.dialog-actions{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;padding:11px 18px;border-top:1px solid var(--line-soft);background:rgba(255,255,255,.015);position:sticky;bottom:0}
 .help-content{max-height:65vh;overflow:auto;margin-top:10px;padding-right:3px}
 .help-block{margin-bottom:12px;font-size:10.5px;color:var(--muted);line-height:1.65}
 .help-block h3{font-size:11.5px;color:var(--text-soft);margin:0 0 4px;font-weight:650}
@@ -765,6 +773,7 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
   .volume-inline{min-width:0;width:100%}
   .master-slider{width:100%}
   .audio-state{display:none}
+  .audio-state-btn{flex:0 0 auto}
   .transpose-group{flex-basis:132px;min-width:0}
   .transport-spacer{display:none}
   .mobile-panel-switch{gap:5px;padding:5px 0}
@@ -988,7 +997,9 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
       </div>
     </div>
     <div class="transport-spacer" aria-hidden="true"></div>
-    <div class="audio-state" id="audioState"><span class="audio-led" id="audioLed"></span><span id="audioStateText">安全限幅 · 待启动</span></div>
+    <button class="audio-state audio-state-btn" id="btnAudioEnable" type="button" title="点击启用或恢复网页声音">
+      <span class="audio-led" id="audioLed"></span><span id="audioStateText">点击启用声音</span>
+    </button>
   </div>
 </header>
 
@@ -1361,6 +1372,7 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
   <button class="dock-btn" id="dockPause" type="button" aria-label="暂停"><svg class="icon"><use href="#i-pause"/></svg></button>
   <button class="dock-btn" id="dockStop" type="button" aria-label="停止"><svg class="icon"><use href="#i-stop"/></svg></button>
   <button class="dock-btn" id="dockLoop" type="button" aria-label="循环播放" aria-pressed="true"><svg class="icon"><use href="#i-loop"/></svg></button>
+  <button class="dock-btn" id="dockAudioEnable" type="button" aria-label="启用或恢复声音" aria-pressed="false" title="启用或恢复网页声音"><svg class="icon"><use href="#i-volume"/></svg></button>
   <div class="dock-pos"><span id="dockPosition">01 · 01</span><small>小节 · 拍</small></div>
   <button class="dock-btn" id="dockTop" type="button" aria-label="回到顶部"><svg class="icon"><use href="#i-arrow-right"/></svg></button>
 </div>
@@ -2278,7 +2290,7 @@ function createDemoState() {
     trackVolumes: { guide: 14, accomp: 69, melody: 54, bass: 54, drums: 50 },
     trackMutes: { guide: false, accomp: false, melody: false, bass: false, drums: false },
     trackSolos: { guide: false, accomp: false, melody: false, bass: false, drums: false },
-    masterVolume: 80,
+    masterVolume: 68,
     strategies: ["continue","commonTone"],
     prGrid: 0.25,
     prBaseMidi: 48,
@@ -2437,8 +2449,12 @@ const AudioEngine = {
   trackGains: {},
   trackPanners: {},
   auditionGain: null,
+  auditionBus: null,
   auditionSources: new Set(),
   auditionToken: 0,
+  ensurePromise: null,
+  _auditionFadeToken: 0,
+  _auditionResetTimer: null,
   guitarBuffers: new Map(),
   pianoWave: null,
   epianoWave: null,
@@ -2446,18 +2462,53 @@ const AudioEngine = {
   noiseBuffer: null,
   initialized: false,
 
+  resetClosedContext() {
+    if (this._transportResetTimer) clearTimeout(this._transportResetTimer);
+    if (this._auditionResetTimer) clearTimeout(this._auditionResetTimer);
+    if (this._auditionTimer) clearTimeout(this._auditionTimer);
+    this._auditionTimer = null;
+    this.ctx = null;
+    this.masterInput = null;
+    this.compressor = null;
+    this.limiter = null;
+    this.analyser = null;
+    this.transportBus = null;
+    this.auditionBus = null;
+    this.auditionGain = null;
+    this.trackGains = {};
+    this.trackPanners = {};
+    this.auditionSources = new Set();
+    this.guitarBuffers = new Map();
+    this.pianoWave = this.epianoWave = this.leadWave = null;
+    this.noiseBuffer = null;
+    this.initialized = false;
+    this._transportResetTimer = this._auditionResetTimer = null;
+  },
+
   async ensure() {
-    try {
-      if (!this.ctx) this.init();
-      if (this.ctx.state === "suspended") await this.ctx.resume();
-      setAudioUi(true, this.ctx.state === "running" ? "安全限幅 · 已启用" : "安全限幅 · 待启动");
-      return this.ctx;
-    } catch (err) {
-      console.error("[ChordLab] AudioContext unavailable", err);
-      setAudioUi(false, "音频不可用");
-      toast("浏览器未能启动 Web Audio。请检查站点声音权限后重试。", "error", 4200);
-      throw err;
-    }
+    if (this.ensurePromise) return this.ensurePromise;
+    this.ensurePromise = (async () => {
+      try {
+        // Some browsers close an AudioContext when an embedded page is
+        // discarded or its audio device is reset. A closed context cannot
+        // be resumed; rebuild the graph on the next user gesture.
+        if (this.ctx?.state === "closed") this.resetClosedContext();
+        if (!this.ctx) this.init();
+        if (this.ctx.state !== "running") await this.ctx.resume();
+        if (this.ctx.state !== "running") {
+          throw new Error(`AudioContext state is ${this.ctx.state}`);
+        }
+        this.updateMix(true);
+        setAudioUi(true, "声音已就绪 · 安全限幅");
+        return this.ctx;
+      } catch (err) {
+        console.error("[ChordLab] AudioContext unavailable", err);
+        setAudioUi(false, "点击启用声音");
+        toast("浏览器尚未允许音频输出。请点击「启用声音」，并检查站点声音权限。", "error", 4600);
+        throw err;
+      }
+    })().finally(() => { this.ensurePromise = null; });
+    return this.ensurePromise;
   },
 
   init() {
@@ -2498,7 +2549,9 @@ const AudioEngine = {
     this.safetyLowpass.frequency.value = 15500;
     this.safetyLowpass.Q.value = .5;
     this.safetyTrim = ac.createGain();
-    this.safetyTrim.gain.value = .58;
+    // Leave generous digital headroom after the soft clipper. This is a
+    // teaching sketch engine, not a mastered mix.
+    this.safetyTrim.gain.value = .42;
 
     this.compressor = ac.createDynamicsCompressor();
     this.compressor.threshold.value = -22;
@@ -2507,11 +2560,11 @@ const AudioEngine = {
     this.compressor.attack.value = 0.004;
     this.compressor.release.value = 0.22;
     this.limiter = ac.createDynamicsCompressor();
-    this.limiter.threshold.value = -6;
+    this.limiter.threshold.value = -10;
     this.limiter.knee.value = 0;
     this.limiter.ratio.value = 20;
-    this.limiter.attack.value = 0.002;
-    this.limiter.release.value = 0.12;
+    this.limiter.attack.value = 0.001;
+    this.limiter.release.value = 0.16;
     const softClip = ac.createWaveShaper();
     const curve = new Float32Array(2048);
     for (let i = 0; i < curve.length; i++) {
@@ -2542,9 +2595,17 @@ const AudioEngine = {
       gain.gain.value = 0;
     });
 
+    // Audition voices use their own short fade bus. Previously they were
+    // stopped immediately, which could create clicks when students rapidly
+    // audition different chords or notes.
+    this.auditionBus = ac.createGain();
+    this.auditionBus.gain.value = 1;
+    this.auditionBus.connect(this.masterInput);
+    this._auditionFadeToken = 0;
+    this._auditionResetTimer = null;
     this.auditionGain = ac.createGain();
-    this.auditionGain.gain.value = .48;
-    this.auditionGain.connect(this.masterInput);
+    this.auditionGain.gain.value = .30;
+    this.auditionGain.connect(this.auditionBus);
 
     this.pianoWave = this.makeWave([0, 1, .56, .33, .21, .135, .084, .054, .034, .021, .014, .009]);
     this.epianoWave = this.makeWave([0, 1, .24, .16, .06, .022, .012, .006]);
@@ -2552,9 +2613,17 @@ const AudioEngine = {
     this.noiseBuffer = this.makeNoiseBuffer(2);
     this.initialized = true;
     this.updateMix(true);
-    setAudioUi(true, "安全限幅 · 已启用");
-    this.ctx.addEventListener?.("statechange", () => {
-      setAudioUi(this.ctx?.state === "running", this.ctx?.state === "running" ? "安全限幅 · 已启用" : "安全限幅 · 暂停");
+    setAudioUi(this.ctx.state === "running", this.ctx.state === "running" ? "声音已就绪 · 安全限幅" : "点击启用声音");
+    const contextForListener = this.ctx;
+    contextForListener.addEventListener?.("statechange", () => {
+      if (this.ctx !== contextForListener) return;
+      const running = contextForListener.state === "running";
+      setAudioUi(running, running ? "声音已就绪 · 安全限幅" : "声音暂停 · 点击恢复");
+      // Do not leave the transport UI claiming to play while the browser has
+      // suspended/interrupted the audio device.
+      if (!running && typeof Transport !== "undefined" && Transport.playing) {
+        Transport.pause();
+      }
     });
   },
 
@@ -2576,7 +2645,7 @@ const AudioEngine = {
   },
 
   masterLevel() {
-    return Math.pow(clamp(Number(state.masterVolume ?? 80), 0, 100) / 100, 1.45);
+    return Math.pow(clamp(Number(state.masterVolume ?? 68), 0, 100) / 100, 1.45);
   },
 
   updateMix(immediate = false) {
@@ -2656,18 +2725,33 @@ const AudioEngine = {
 
   /** Fade the transport bus and stop every scheduled voice after the ramp. */
   fadeTransportOutAndStop(set) {
-    if (!this.ctx || !this.transportBus || !set || !set.size) {
+    if (!this.ctx || !this.transportBus || !set) {
       if (set) set.clear();
       return;
     }
     const gain = this.transportBus.gain;
     const now = this.ctx.currentTime;
-    const stopAt = now + .055;
     const token = ++this._transportFadeToken;
     if (this._transportResetTimer) {
       clearTimeout(this._transportResetTimer);
       this._transportResetTimer = null;
     }
+    // While suspended/interrupted, AudioContext time is frozen. A wall-clock
+    // reset timer must never bring the bus back to unity before scheduled
+    // voices have actually stopped in audio time.
+    if (this.ctx.state !== "running") {
+      try {
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(.0001, now);
+      } catch (_) {}
+      for (const src of Array.from(set)) {
+        try { src.stop(now); } catch (_) { try { src.stop(); } catch (_) {} }
+      }
+      set.clear();
+      return;
+    }
+    if (!set.size) return;
+    const stopAt = now + .055;
     try {
       if (typeof gain.cancelAndHoldAtTime === "function") gain.cancelAndHoldAtTime(now);
       else {
@@ -2681,20 +2765,90 @@ const AudioEngine = {
     }
     set.clear();
     this._transportResetTimer = setTimeout(() => {
-      if (token !== this._transportFadeToken || !this.ctx) return;
+      if (token !== this._transportFadeToken || !this.ctx || !this.transportBus) return;
       const current = this.transportBus.gain;
       try {
         current.cancelScheduledValues(this.ctx.currentTime);
-        current.setValueAtTime(1, this.ctx.currentTime);
+        if (this.ctx.state === "running") current.setValueAtTime(1, this.ctx.currentTime);
+        else current.setValueAtTime(.0001, this.ctx.currentTime);
       } catch (_) {}
       this._transportResetTimer = null;
     }, 95);
   },
 
+  fadeAuditionOutAndStop(set) {
+    if (!this.ctx || !this.auditionBus) {
+      this.stopSourceSet(set);
+      return;
+    }
+    const gain = this.auditionBus.gain;
+    const now = this.ctx.currentTime;
+    const token = ++this._auditionFadeToken;
+    if (this._auditionResetTimer) {
+      clearTimeout(this._auditionResetTimer);
+      this._auditionResetTimer = null;
+    }
+    if (this.ctx.state !== "running") {
+      try {
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(.0001, now);
+      } catch (_) {}
+      for (const src of Array.from(set || [])) {
+        try { src.stop(now); } catch (_) { try { src.stop(); } catch (_) {} }
+      }
+      if (set) set.clear();
+      return;
+    }
+    const stopAt = now + .032;
+    try {
+      if (typeof gain.cancelAndHoldAtTime === "function") gain.cancelAndHoldAtTime(now);
+      else {
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(Math.max(.0001, gain.value), now);
+      }
+      gain.linearRampToValueAtTime(.0001, now + .026);
+    } catch (_) {}
+    for (const src of Array.from(set || [])) {
+      try { src.stop(stopAt); } catch (_) {}
+    }
+    if (set) set.clear();
+    this._auditionResetTimer = setTimeout(() => {
+      if (token !== this._auditionFadeToken || !this.ctx || !this.auditionBus) return;
+      const current = this.auditionBus.gain;
+      try {
+        current.cancelScheduledValues(this.ctx.currentTime);
+        if (this.ctx.state === "running") current.setValueAtTime(1, this.ctx.currentTime);
+        else current.setValueAtTime(.0001, this.ctx.currentTime);
+      } catch (_) {}
+      this._auditionResetTimer = null;
+    }, 62);
+  },
+
+  primeAuditionStart(audioStartTime) {
+    if (!this.ctx || !this.auditionBus) return;
+    const gain = this.auditionBus.gain;
+    const now = this.ctx.currentTime;
+    this._auditionFadeToken++;
+    if (this._auditionResetTimer) {
+      clearTimeout(this._auditionResetTimer);
+      this._auditionResetTimer = null;
+    }
+    try {
+      if (typeof gain.cancelAndHoldAtTime === "function") gain.cancelAndHoldAtTime(now);
+      else {
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(Math.max(.0001, gain.value), now);
+      }
+      gain.linearRampToValueAtTime(.0001, Math.max(now + .012, audioStartTime - .012));
+      gain.linearRampToValueAtTime(1, audioStartTime + .025);
+    } catch (_) {}
+  },
+
   stopAudition() {
     this.auditionToken++;
-    this.stopSourceSet(this.auditionSources);
+    const oldSet = this.auditionSources;
     this.auditionSources = new Set();
+    this.fadeAuditionOutAndStop(oldSet);
     if (this._auditionTimer) {
       clearTimeout(this._auditionTimer);
       this._auditionTimer = null;
@@ -3134,25 +3288,21 @@ const AudioEngine = {
     if (!chord) return;
     try {
       const ac = await this.ensure();
-      const token = ++this.auditionToken;
-      this.stopSourceSet(this.auditionSources);
-      this.auditionSources = new Set();
-      if (token !== this.auditionToken) return;
-      const set = this.auditionSources;
-      const when = ac.currentTime + .04;
+      const set = this.newAuditionSet();
+      const when = ac.currentTime + .055;
+      this.primeAuditionStart(when);
       const instrument = options.instrument || state.accompInstrument;
-      this.playChordNotes(chord, when, options.duration || 1.25, this.auditionGain, set, instrument, options.velocity ?? .68, { inversion: options.inversion ?? 0 });
+      this.playChordNotes(chord, when, options.duration || 1.25, this.auditionGain, set, instrument, options.velocity ?? .58, { inversion: options.inversion ?? 0 });
     } catch (err) { /* handled by ensure */ }
   },
 
   async auditionPianoNotes(notes, options = {}) {
     try {
       const ac = await this.ensure();
-      this.stopSourceSet(this.auditionSources);
-      this.auditionSources = new Set();
-      const set = this.auditionSources;
-      const when = ac.currentTime + .035;
-      notes.forEach((midi, i) => this.playPianoNote(midi, when + i * .012, options.duration || 1.2, options.velocity ?? .62, this.auditionGain, set));
+      const set = this.newAuditionSet();
+      const when = ac.currentTime + .055;
+      this.primeAuditionStart(when);
+      notes.forEach((midi, i) => this.playPianoNote(midi, when + i * .012, options.duration || 1.2, options.velocity ?? .52, this.auditionGain, set));
     } catch (_) {}
   },
 
@@ -3160,10 +3310,11 @@ const AudioEngine = {
     try {
       const ac = await this.ensure();
       const set = this.newAuditionSet();
-      const when = ac.currentTime + .03;
-      if (instrument === "guitar") this.playGuitarNote(midi, when, 1.4, .8, this.auditionGain, set);
-      else if (instrument === "epiano") this.playEPianoNote(midi, when, 1.2, .8, this.auditionGain, set);
-      else this.playPianoNote(midi, when, 1.3, .8, this.auditionGain, set);
+      const when = ac.currentTime + .055;
+      this.primeAuditionStart(when);
+      if (instrument === "guitar") this.playGuitarNote(midi, when, 1.4, .68, this.auditionGain, set);
+      else if (instrument === "epiano") this.playEPianoNote(midi, when, 1.2, .68, this.auditionGain, set);
+      else this.playPianoNote(midi, when, 1.3, .68, this.auditionGain, set);
     } catch (_) {}
   },
 
@@ -3172,8 +3323,9 @@ const AudioEngine = {
     try {
       const ac = await this.ensure();
       const set = this.newAuditionSet();
-      const when = ac.currentTime + .04;
-      [...shape.pitches].forEach((midi, i) => this.playGuitarNote(midi, when + i * .013, 1.7, .74, this.auditionGain, set));
+      const when = ac.currentTime + .055;
+      this.primeAuditionStart(when);
+      [...shape.pitches].forEach((midi, i) => this.playGuitarNote(midi, when + i * .013, 1.7, .62, this.auditionGain, set));
     } catch (_) {}
   },
 
@@ -3182,7 +3334,8 @@ const AudioEngine = {
       const ac = await this.ensure();
       const set = this.newAuditionSet();
       const seconds = options.secondsPerChord ?? 1.0;
-      const base = ac.currentTime + .05;
+      const base = ac.currentTime + .055;
+      this.primeAuditionStart(base);
       chords.forEach((chord, idx) => {
         if (!chord) return;
         const when = base + idx * seconds;
@@ -3200,7 +3353,8 @@ const AudioEngine = {
     try {
       const ac = await this.ensure();
       const set = this.newAuditionSet();
-      const when = ac.currentTime + .06;
+      const when = ac.currentTime + .055;
+      this.primeAuditionStart(when);
       const bpb = meterInfo().beatsPerBar;
       const spb = 60 / state.bpm;
       for (let bar = 0; bar < 2; bar++) {
@@ -3220,8 +3374,14 @@ const AudioEngine = {
 function setAudioUi(live, text) {
   const led = $("#audioLed");
   const label = $("#audioStateText");
+  const buttons = [$("#btnAudioEnable"), $("#dockAudioEnable")].filter(Boolean);
   if (led) led.classList.toggle("live", !!live);
   if (label) label.textContent = text;
+  for (const button of buttons) {
+    button.classList.toggle("active", !!live);
+    button.title = live ? "声音引擎已连接；切换页面后如无声音，可点击恢复" : "点击启用或恢复网页声音";
+    button.setAttribute("aria-pressed", live ? "true" : "false");
+  }
 }
 
 /* ==========================================================
@@ -3917,10 +4077,22 @@ const Transport = {
     if (this.raf) { cancelAnimationFrame(this.raf); this.raf = null; }
   },
 
-  async play(fromBeat = null) {
+  async play(fromBeat = null, options = {}) {
     if (this.playing) {
-      toast("播放已在进行中。可先暂停或停止。", "info");
-      return;
+      if (AudioEngine.ctx?.state === "running") {
+        toast("播放已在进行中。可先暂停或停止。", "info");
+        return;
+      }
+      // Recover from a browser-suspended audio context instead of leaving the
+      // transport permanently stuck in a visually-playing state.
+      const interruptedPos = this.currentLoopBeat();
+      this.playing = false;
+      this.paused = true;
+      this.session++;
+      this.stopVoices();
+      this.clearTimers();
+      this.positionBeat = clamp(interruptedPos, 0, loopBeats() - .0001);
+      updateTransportUI("paused");
     }
     if (this.starting) return;
     const startAt = fromBeat != null ? fromBeat : (this.paused ? this.positionBeat : 0);
@@ -3929,7 +4101,7 @@ const Transport = {
     try {
       await AudioEngine.ensure();
       if (token !== this.startingToken) return;
-      this.beginPlayback(clamp(startAt, 0, loopBeats() - 0.001));
+      this.beginPlayback(clamp(startAt, 0, loopBeats() - 0.001), options);
     } catch (_) {
       this.starting = false;
     } finally {
@@ -3937,10 +4109,12 @@ const Transport = {
     }
   },
 
-  beginPlayback(startBeat) {
+  beginPlayback(startBeat, options = {}) {
     if (!AudioEngine.ctx) return;
     const ctx = AudioEngine.ctx;
-    AudioEngine.stopAudition();
+    // A chord-edit resync must not cut off the preview of the newly entered
+    // chord. Normal Play still stops any lingering preview.
+    if (!options.keepAudition) AudioEngine.stopAudition();
     this.stopVoices();
     this.clearTimers();
     invalidateArrangement();
@@ -4160,7 +4334,7 @@ const Transport = {
     this.session++;
     this.stopVoices();
     this.clearTimers();
-    await this.play(pos);
+    await this.play(pos, { keepAudition: true });
   },
 
   async setBpm(newBpm) {
@@ -4198,14 +4372,14 @@ const Transport = {
   async auditionBars(trackIds = ["accomp","bass","drums"], bars = 2, startBar = state.selectedBar) {
     try {
       const ac = await AudioEngine.ensure();
-      AudioEngine.stopAudition();
       const set = AudioEngine.newAuditionSet();
       const arr = currentArrangement(true);
       const spb = 60 / state.bpm;
       const bpb = arr.bpb;
       const from = startBar * bpb;
       const to = Math.min(arr.totalBeats, from + bars * bpb);
-      const base = ac.currentTime + .06;
+      const base = ac.currentTime + .055;
+      AudioEngine.primeAuditionStart(base);
       for (const track of trackIds) {
         for (const ev of arr.events[track]) {
           if (ev.start < from || ev.start >= to) continue;
@@ -4229,11 +4403,11 @@ const Transport = {
     try {
       const ac = await AudioEngine.ensure();
       if (this.playing) this.stop();
-      AudioEngine.stopAudition();
       const set = AudioEngine.newAuditionSet();
       const arr = currentArrangement(true);
       const spb = 60 / state.bpm;
-      const base = ac.currentTime + .06;
+      const base = ac.currentTime + .055;
+      AudioEngine.primeAuditionStart(base);
       for (const ev of arr.events.melody) {
         const when = base + ev.start * spb;
         const dur = Math.max(.08, ev.dur * spb);
@@ -7279,23 +7453,27 @@ function onTimelineClick(ev) {
     handleTrackMuteSolo(soloBtn.dataset.trackSolo, "solo");
     return;
   }
-  if (ev.target.closest("select, input, button:not([data-chord-clear])")) return;
-  const lane = ev.target.closest(".tl-lane[data-bar]");
-  if (lane) {
-    setSelectedBar(Number(lane.dataset.bar));
-    return;
-  }
+  // The measure ruler is itself a button, so handle it before the generic
+  // "ignore buttons" guard. Previously this guard swallowed every ruler click.
   const ruler = ev.target.closest(".tl-ruler[data-bar]");
   if (ruler) {
     setSelectedBar(Number(ruler.dataset.bar));
+    return;
+  }
+  if (ev.target.closest("select, input, button")) return;
+  const lane = ev.target.closest(".tl-lane[data-bar]");
+  if (lane) {
+    setSelectedBar(Number(lane.dataset.bar));
   }
 }
 function onTimelineKeyDown(ev) {
   if (ev.key !== "Enter" && ev.key !== " ") return;
+  const ruler = ev.target.closest?.(".tl-ruler[data-bar]");
   const lane = ev.target.closest?.(".tl-lane[data-track='guide'][data-bar]");
-  if (lane) {
+  const target = ruler || lane;
+  if (target) {
     ev.preventDefault();
-    setSelectedBar(Number(lane.dataset.bar));
+    setSelectedBar(Number(target.dataset.bar));
   }
 }
 function onTimelineChange(ev) {
@@ -7381,6 +7559,19 @@ function bindEvents() {
   $("#btnRestoreDemo")?.addEventListener("click", restoreDemoProject);
   $("#btnClearPractice")?.addEventListener("click", clearPractice);
   $("#btnToggleTeaching")?.addEventListener("click", toggleTeachingPanel);
+
+  // Audio can be suspended when the page/iframe is backgrounded or the
+  // browser changes workspaces. A direct user gesture explicitly unlocks it.
+  const unlockAudio = async () => {
+    try {
+      await AudioEngine.ensure();
+      toast("声音引擎已连接。现在可以播放或试听。", "info", 1800);
+    } catch (_) {}
+  };
+  $("#btnAudioEnable")?.addEventListener("click", unlockAudio);
+  // The top-bar sound button is off-screen on narrow layouts, so the mobile
+  // dock carries a duplicate, reachable unlock control.
+  $("#dockAudioEnable")?.addEventListener("click", unlockAudio);
 
   // Playback
   $("#btnPlay")?.addEventListener("click", () => Transport.play());
@@ -7998,13 +8189,41 @@ function boot() {
     }
   };
   window.addEventListener("pagehide", flushAutoSave);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && autosaveTimerHandle) {
-      clearTimeout(autosaveTimerHandle);
-      autosaveTimerHandle = null;
-      writeProjectToStorage("auto", { quiet: true });
-      pageLeaving = false;
+  const pauseForWorkspaceSwitch = () => {
+    if (Transport.playing) {
+      const pos = Transport.currentLoopBeat();
+      Transport.playing = false;
+      Transport.paused = true;
+      Transport.session++;
+      Transport.stopVoices();
+      Transport.clearTimers();
+      Transport.positionBeat = clamp(pos, 0, loopBeats() - .0001);
+      updateTransportUI("paused");
+      updatePlayhead(true);
+      setAudioUi(AudioEngine.ctx?.state === "running", "页面切换 · 点击播放继续");
     }
+    AudioEngine.stopAudition();
+  };
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      pauseForWorkspaceSwitch();
+      if (autosaveTimerHandle) {
+        clearTimeout(autosaveTimerHandle);
+        autosaveTimerHandle = null;
+        writeProjectToStorage("auto", { quiet: true });
+        pageLeaving = false;
+      }
+    } else if (AudioEngine.ctx?.state !== "running") {
+      setAudioUi(false, "声音暂停 · 点击启用恢复");
+    }
+  });
+  // Streamlit and other host workspaces may blur an embedded page without
+  // firing a normal top-level navigation event.
+  window.addEventListener("blur", pauseForWorkspaceSwitch);
+  window.addEventListener("pageshow", () => {
+    if (AudioEngine.ctx?.state === "closed") setAudioUi(false, "声音已重置 · 点击启用");
+    else if (AudioEngine.ctx?.state !== "running") setAudioUi(false, "声音暂停 · 点击启用恢复");
   });
 }
 
