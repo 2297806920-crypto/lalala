@@ -2799,6 +2799,7 @@ const AudioEngine = {
     env.gain.linearRampToValueAtTime(peak, when + .055);
     env.gain.setTargetAtTime(peak * .82, when + .07, .12);
     env.gain.setTargetAtTime(.0001, Math.max(when + .09, end - .06), .035);
+    env.gain.linearRampToValueAtTime(.0001, end + .14);
     const env2 = ac.createGain();
     env2.gain.setValueAtTime(.0001, when);
     env2.gain.linearRampToValueAtTime(peak * .18, when + .06);
@@ -2833,6 +2834,7 @@ const AudioEngine = {
     env.gain.linearRampToValueAtTime(peak, when + .022);
     env.gain.exponentialRampToValueAtTime(peak * .62, when + .16);
     env.gain.setTargetAtTime(.0001, Math.max(when + .2, end - .04), .055);
+    env.gain.linearRampToValueAtTime(.0001, end + .14);
     const trem = ac.createOscillator();
     trem.frequency.value = 5.2;
     const tremAmt = ac.createGain();
@@ -2966,6 +2968,7 @@ const AudioEngine = {
     env.gain.linearRampToValueAtTime(peak, when + .22);
     env.gain.setTargetAtTime(peak * .78, when + .27, .25);
     env.gain.setTargetAtTime(.0001, Math.max(when + .4, end - .18), .10);
+    env.gain.linearRampToValueAtTime(.0001, end + .17);
     const oscA = ac.createOscillator();
     oscA.type = "triangle";
     oscA.frequency.value = f;
