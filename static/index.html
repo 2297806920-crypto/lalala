@@ -772,7 +772,7 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
   .bpm-input{font-size:12px}
   .volume-inline{min-width:0;width:100%}
   .master-slider{width:100%}
-  .audio-state{display:none}
+  .audio-state{display:flex;font-size:9px;padding:4px 6px;min-height:26px}
   .audio-state-btn{flex:0 0 auto}
   .transpose-group{flex-basis:132px;min-width:0}
   .transport-spacer{display:none}
@@ -1372,7 +1372,6 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
   <button class="dock-btn" id="dockPause" type="button" aria-label="暂停"><svg class="icon"><use href="#i-pause"/></svg></button>
   <button class="dock-btn" id="dockStop" type="button" aria-label="停止"><svg class="icon"><use href="#i-stop"/></svg></button>
   <button class="dock-btn" id="dockLoop" type="button" aria-label="循环播放" aria-pressed="true"><svg class="icon"><use href="#i-loop"/></svg></button>
-  <button class="dock-btn" id="dockAudioEnable" type="button" aria-label="启用或恢复声音" aria-pressed="false" title="启用或恢复网页声音"><svg class="icon"><use href="#i-volume"/></svg></button>
   <div class="dock-pos"><span id="dockPosition">01 · 01</span><small>小节 · 拍</small></div>
   <button class="dock-btn" id="dockTop" type="button" aria-label="回到顶部"><svg class="icon"><use href="#i-arrow-right"/></svg></button>
 </div>
@@ -2551,7 +2550,7 @@ const AudioEngine = {
     this.safetyTrim = ac.createGain();
     // Leave generous digital headroom after the soft clipper. This is a
     // teaching sketch engine, not a mastered mix.
-    this.safetyTrim.gain.value = .42;
+    this.safetyTrim.gain.value = .32;
 
     this.compressor = ac.createDynamicsCompressor();
     this.compressor.threshold.value = -22;
@@ -2572,7 +2571,7 @@ const AudioEngine = {
       curve[i] = Math.tanh(x * 1.25);
     }
     softClip.curve = curve;
-    softClip.oversample = "2x";
+    softClip.oversample = "none";
     this.masterInput.connect(this.safetyHighpass);
     this.safetyHighpass.connect(this.compressor);
     this.compressor.connect(this.limiter);
@@ -2604,7 +2603,7 @@ const AudioEngine = {
     this._auditionFadeToken = 0;
     this._auditionResetTimer = null;
     this.auditionGain = ac.createGain();
-    this.auditionGain.gain.value = .30;
+    this.auditionGain.gain.value = .22;
     this.auditionGain.connect(this.auditionBus);
 
     this.pianoWave = this.makeWave([0, 1, .56, .33, .21, .135, .084, .054, .034, .021, .014, .009]);
@@ -2656,7 +2655,7 @@ const AudioEngine = {
     const anySolo = TRACK_IDS.some(id => !!state.trackSolos?.[id]);
     for (const id of TRACK_IDS) {
       const audible = !state.trackMutes?.[id] && (!anySolo || !!state.trackSolos?.[id]);
-      const target = audible ? trackVolumeFactor(id) : 0;
+      const target = audible ? trackVolumeFactor(id) * 0.78 : 0;
       this.trackGains[id]?.gain.setTargetAtTime(target, now, timeConstant);
     }
   },
@@ -2883,7 +2882,7 @@ const AudioEngine = {
     const release = Math.min(.22, Math.max(.06, dur * .2));
     const peak = Math.max(.0002, level);
     env.gain.setValueAtTime(.0001, when);
-    env.gain.linearRampToValueAtTime(peak, when + .006);
+    env.gain.linearRampToValueAtTime(peak, when + .012);
     env.gain.exponentialRampToValueAtTime(Math.max(.0001, peak * .25), Math.max(when + .02, end - release * .25));
     env.gain.exponentialRampToValueAtTime(.0001, end + release);
     osc.connect(filter);
@@ -3044,6 +3043,54 @@ const AudioEngine = {
     return buffer;
   },
 
+  /**
+   * Prepare expensive note assets before transport starts.
+   * Guitar buffers are synthesized once and cached; doing this in small
+   * batches yields to the browser so the UI remains responsive.
+   */
+  async prepareArrangement(arr, isCurrent = () => true) {
+    const guitarPitches = new Set();
+    if (arr?.events) {
+      for (const track of TRACK_IDS) {
+        for (const ev of (arr.events[track] || [])) {
+          const instr = ev.instr ||
+            (track === "accomp" ? state.accompInstrument :
+             track === "melody" ? state.melodyInstrument : "");
+          if ((track === "accomp" || track === "melody") &&
+              instr === "guitar" && Number.isFinite(ev.pitch)) {
+            guitarPitches.add(Math.round(ev.pitch));
+          }
+        }
+      }
+    }
+
+    const missing = [...guitarPitches].filter(midi => !this.guitarBuffers.has(midi));
+    const batchSize = 2;
+    for (let i = 0; i < missing.length; i += batchSize) {
+      if (!isCurrent()) return false;
+      for (const midi of missing.slice(i, i + batchSize)) {
+        this.getGuitarBuffer(midi);
+      }
+      const done = Math.min(i + batchSize, missing.length);
+      setAudioUi(true, missing.length
+        ? `正在预加载吉他音色 ${done}/${missing.length}`
+        : "正在准备音频事件");
+      // Let rendering, input and audio callbacks run between batches.
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+
+    if (!isCurrent()) return false;
+    // Touch the cached instrument graph and noise source before playback.
+    // The actual notes are still scheduled against AudioContext time.
+    if (this.ctx && this.ctx.state === "running") {
+      const warm = this.ctx.createGain();
+      warm.gain.value = 0;
+      warm.connect(this.masterInput);
+      warm.disconnect();
+    }
+    return true;
+  },
+
   playGuitarNote(midi, when, dur, velocity, dest, set, opts = {}) {
     if (!this.ctx) return;
     const ac = this.ctx;
@@ -3062,7 +3109,7 @@ const AudioEngine = {
     const ring = opts.muted ? Math.min(.17, Math.max(.09, dur * .35)) : Math.max(.18, Math.min(2.1, dur + .22));
     const peak = (opts.level ?? .22) * clamp(velocity, .02, 1);
     env.gain.setValueAtTime(.0001, when);
-    env.gain.linearRampToValueAtTime(peak, when + .004);
+    env.gain.linearRampToValueAtTime(peak, when + .009);
     env.gain.setValueAtTime(peak, when + Math.max(.01, ring * .2));
     env.gain.exponentialRampToValueAtTime(.0001, when + ring);
     src.connect(hp);
@@ -3155,7 +3202,7 @@ const AudioEngine = {
       osc.frequency.exponentialRampToValueAtTime(43, when + .13);
       const env = ac.createGain();
       env.gain.setValueAtTime(.0001, when);
-      env.gain.linearRampToValueAtTime(.55 * v, when + .005);
+      env.gain.linearRampToValueAtTime(.42 * v, when + .009);
       env.gain.exponentialRampToValueAtTime(.0001, when + .38);
       osc.connect(env);
       env.connect(dest);
@@ -3184,7 +3231,7 @@ const AudioEngine = {
       hp.frequency.value = 430;
       const env = ac.createGain();
       env.gain.setValueAtTime(.0001, when);
-      env.gain.linearRampToValueAtTime(.16 * v, when + .002);
+      env.gain.linearRampToValueAtTime(.13 * v, when + .006);
       env.gain.exponentialRampToValueAtTime(.0001, when + .19);
       noise.connect(hp);
       hp.connect(bp);
@@ -3215,7 +3262,7 @@ const AudioEngine = {
       const env = ac.createGain();
       const len = open ? .27 : .038;
       env.gain.setValueAtTime(.0001, when);
-      env.gain.linearRampToValueAtTime((open ? .06 : .045) * v, when + .001);
+      env.gain.linearRampToValueAtTime((open ? .05 : .038) * v, when + .004);
       env.gain.exponentialRampToValueAtTime(.0001, when + len);
       noise.connect(hp);
       hp.connect(bp);
@@ -3374,11 +3421,10 @@ const AudioEngine = {
 function setAudioUi(live, text) {
   const led = $("#audioLed");
   const label = $("#audioStateText");
-  const buttons = [$("#btnAudioEnable"), $("#dockAudioEnable")].filter(Boolean);
+  const button = $("#btnAudioEnable");
   if (led) led.classList.toggle("live", !!live);
   if (label) label.textContent = text;
-  for (const button of buttons) {
-    button.classList.toggle("active", !!live);
+  if (button) {
     button.title = live ? "声音引擎已连接；切换页面后如无声音，可点击恢复" : "点击启用或恢复网页声音";
     button.setAttribute("aria-pressed", live ? "true" : "false");
   }
@@ -4042,9 +4088,13 @@ const Transport = {
   bpm: 100,
   session: 0,
   voices: new Set(),
+  pendingEvents: [],
+  pendingIndex: 0,
   nextCycleIndex: 0,
   nextCycleStartTime: 0,
   scheduledThrough: 0,
+  lookaheadSeconds: 3.2,
+  schedulerIntervalMs: 80,
   timer: null,
   raf: null,
   lastBar: -1,
@@ -4083,8 +4133,6 @@ const Transport = {
         toast("播放已在进行中。可先暂停或停止。", "info");
         return;
       }
-      // Recover from a browser-suspended audio context instead of leaving the
-      // transport permanently stuck in a visually-playing state.
       const interruptedPos = this.currentLoopBeat();
       this.playing = false;
       this.paused = true;
@@ -4095,34 +4143,71 @@ const Transport = {
       updateTransportUI("paused");
     }
     if (this.starting) return;
+
     const startAt = fromBeat != null ? fromBeat : (this.paused ? this.positionBeat : 0);
     this.starting = true;
     const token = ++this.startingToken;
+    updateTransportUI("preparing");
+
     try {
       await AudioEngine.ensure();
       if (token !== this.startingToken) return;
-      this.beginPlayback(clamp(startAt, 0, loopBeats() - 0.001), options);
-    } catch (_) {
-      this.starting = false;
+
+      // Compile the arrangement before the user hears anything. This also
+      // prevents the first play click from doing expensive layout/music work.
+      invalidateArrangement();
+      const preparedArrangement = currentArrangement(true);
+      setAudioUi(true, "正在预加载音符与音色…");
+      const assetsReady = await AudioEngine.prepareArrangement(
+        preparedArrangement,
+        () => token === this.startingToken
+      );
+      if (!assetsReady || token !== this.startingToken) return;
+
+      // Short warm-up window: allow the browser audio graph and UI to settle.
+      // The first notes are then scheduled ahead on the AudioContext clock.
+      const warmMs = options.fastRestart ? 160 : 1400;
+      const warmUntil = performance.now() + warmMs;
+      while (performance.now() < warmUntil) {
+        if (token !== this.startingToken) return;
+        const remaining = Math.max(0, warmUntil - performance.now());
+        setAudioUi(true, options.fastRestart
+          ? "音频快速重同步…"
+          : `音频预热中 · ${(remaining / 1000).toFixed(1)} 秒`);
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      if (token !== this.startingToken) return;
+
+      this.beginPlayback(clamp(startAt, 0, loopBeats() - 0.001), {
+        ...options,
+        preparedArrangement
+      });
+      setAudioUi(true, "声音已就绪 · 预加载完成");
+    } catch (err) {
+      console.error("[ChordLab] playback preparation failed", err);
+      setAudioUi(false, "音频准备失败 · 点击重试");
+      toast("音频准备失败，请重新点击播放或检查浏览器声音权限。", "error", 4200);
     } finally {
-      if (token === this.startingToken) this.starting = false;
+      if (token === this.startingToken) {
+        this.starting = false;
+        updateTransportUI(this.playing ? "playing" : this.paused ? "paused" : "stopped");
+      }
     }
   },
 
   beginPlayback(startBeat, options = {}) {
     if (!AudioEngine.ctx) return;
     const ctx = AudioEngine.ctx;
-    // A chord-edit resync must not cut off the preview of the newly entered
-    // chord. Normal Play still stops any lingering preview.
     if (!options.keepAudition) AudioEngine.stopAudition();
     this.stopVoices();
     this.clearTimers();
-    invalidateArrangement();
-    const arr = currentArrangement(true);
+
+    const arr = options.preparedArrangement || currentArrangement(true);
+    arrangement = arr;
     const total = arr.totalBeats;
-    const bpb = arr.bpb;
     const spb = 60 / state.bpm;
-    const t0 = ctx.currentTime + .075;
+    const t0 = ctx.currentTime + .18;
+
     this.session++;
     const session = this.session;
     this.playing = true;
@@ -4136,65 +4221,66 @@ const Transport = {
     this.lastUnit = -1;
     this.nextCycleIndex = 0;
     this.naturalEndPending = false;
+    this.pendingEvents = [];
+    this.pendingIndex = 0;
 
     AudioEngine.primeTransportStart(t0);
 
-    // partial current pass
-    this.schedulePass(this.startBeat, t0, total, spb, session, true);
-    const firstFullStart = t0 + (total - this.startBeat) * spb;
-    this.nextCycleStartTime = firstFullStart;
-    this.nextCycleIndex = 0;
-    this.scheduledThrough = firstFullStart;
-    if (state.loop) {
-      this.scheduleAhead();
-      this.queueLookahead();
-    } else {
-      this.scheduledThrough = firstFullStart;
-    }
+    // Build a lightweight event queue now, but only instantiate audio nodes
+    // for the next look-ahead window. This avoids a large synchronous burst
+    // when a dense arrangement starts.
+    this.enqueuePass(this.startBeat, t0, total, spb, true);
+    this.nextCycleStartTime = t0 + (total - this.startBeat) * spb;
+    this.scheduledThrough = this.nextCycleStartTime;
+    this.scheduleAhead();
+    this.queueLookahead();
 
     updateTransportUI("playing");
     this.tick();
-    // Give AudioContext start a moment, then reflect clock in playback state.
-    setTimeout(() => { if (this.session === session && this.playing) updatePlayhead(); }, 20);
+    setTimeout(() => {
+      if (this.session === session && this.playing) updatePlayhead();
+    }, 25);
+  },
+
+  enqueuePass(partialStartBeat, passStartCtx, total, spb, partial) {
+    const arr = currentArrangement();
+    const pass = [];
+    for (const track of TRACK_IDS) {
+      for (const ev of (arr.events[track] || [])) {
+        let relStart;
+        let durBeats = ev.dur;
+        if (partial && ev.start < partialStartBeat - 1e-6) {
+          if (ev.track === "guide" && ev.start + ev.dur > partialStartBeat) {
+            relStart = 0;
+            durBeats = Math.max(.08, ev.start + ev.dur - partialStartBeat);
+          } else {
+            continue;
+          }
+        } else {
+          relStart = partial ? ev.start - partialStartBeat : ev.start;
+        }
+        if (!(durBeats > 0)) continue;
+        pass.push({
+          when: passStartCtx + relStart * spb,
+          durationSec: durBeats * spb,
+          ev
+        });
+      }
+    }
+    pass.sort((a, b) => a.when - b.when);
+    this.pendingEvents.push(...pass);
   },
 
   schedulePass(partialStartBeat, passStartCtx, total, spb, session, partial) {
-    const arr = currentArrangement();
-    for (const track of TRACK_IDS) {
-      for (const ev of arr.events[track]) {
-        let whenBeat = ev.start;
-        let relStart;
-        let durBeats = ev.dur;
-        if (partial) {
-          if (ev.start < partialStartBeat - 1e-6) {
-            if (ev.track === "guide" && ev.start + ev.dur > partialStartBeat) {
-              // resume a sustained guide/pad without retriggering short notes
-              relStart = 0;
-              durBeats = Math.max(.08, ev.start + ev.dur - partialStartBeat);
-            } else {
-              continue;
-            }
-          } else {
-            relStart = ev.start - partialStartBeat;
-          }
-        } else {
-          relStart = ev.start;
-        }
-        if (!(durBeats > 0)) continue;
-        const when = passStartCtx + relStart * spb;
-        this.scheduleAudioEvent(ev, when, durBeats * spb, session);
-      }
-    }
+    // Kept as a compatibility wrapper for existing callers.
+    this.enqueuePass(partialStartBeat, passStartCtx, total, spb, partial);
+    this.scheduleAhead();
   },
 
   scheduleCycle(cycleStartCtx, session) {
     const arr = currentArrangement();
-    const spb = 60 / state.bpm;
-    for (const track of TRACK_IDS) {
-      for (const ev of arr.events[track]) {
-        this.scheduleAudioEvent(ev, cycleStartCtx + ev.start * spb, ev.dur * spb, session);
-      }
-    }
+    this.enqueuePass(0, cycleStartCtx, arr.totalBeats, 60 / state.bpm, false);
+    this.scheduleAhead();
   },
 
   scheduleAudioEvent(ev, when, durationSec, session) {
@@ -4237,32 +4323,44 @@ const Transport = {
   },
 
   scheduleAhead() {
-    if (!this.playing || !AudioEngine.ctx || !state.loop) return;
+    if (!this.playing || !AudioEngine.ctx) return;
     const arr = currentArrangement();
     const loopSec = arr.totalBeats * (60 / state.bpm);
     const now = AudioEngine.ctx.currentTime;
-    // Keep a substantial safety window without depositing several complete
-    // loops of oscillator nodes into the graph at once (important on phones).
-    const horizon = now + loopSec * .35 + .4;
+    const horizon = now + this.lookaheadSeconds;
     let guard = 0;
-    while (this.nextCycleStartTime < horizon && guard++ < 4) {
-      this.scheduleCycle(this.nextCycleStartTime, this.session);
+
+    // Append future loop passes only when they enter the look-ahead window.
+    while (state.loop && this.nextCycleStartTime <= horizon && guard++ < 3) {
+      this.enqueuePass(0, this.nextCycleStartTime, arr.totalBeats, 60 / state.bpm, false);
       this.nextCycleStartTime += loopSec;
       this.nextCycleIndex++;
       this.scheduledThrough = this.nextCycleStartTime;
+    }
+
+    // Instantiate voices only for events that are close enough to be needed.
+    while (this.pendingIndex < this.pendingEvents.length) {
+      const item = this.pendingEvents[this.pendingIndex];
+      if (item.when > horizon) break;
+      this.pendingIndex++;
+      this.scheduleAudioEvent(item.ev, item.when, item.durationSec, this.session);
+    }
+
+    // Drop consumed queue entries periodically to keep long looping sessions
+    // bounded in memory.
+    if (this.pendingIndex > 400 && this.pendingIndex > this.pendingEvents.length * .55) {
+      this.pendingEvents = this.pendingEvents.slice(this.pendingIndex);
+      this.pendingIndex = 0;
     }
   },
 
   queueLookahead() {
     if (this.timer) clearTimeout(this.timer);
-    const arr = currentArrangement();
-    const loopSec = arr.totalBeats * (60 / state.bpm);
-    const delay = Math.min(900, Math.max(260, loopSec * 75));
     this.timer = setTimeout(() => {
       if (!this.playing) return;
-      if (state.loop) this.scheduleAhead();
+      this.scheduleAhead();
       this.queueLookahead();
-    }, delay);
+    }, this.schedulerIntervalMs);
   },
 
   tick() {
@@ -4288,6 +4386,8 @@ const Transport = {
     this.playing = false;
     this.paused = false;
     this.session++;
+    this.pendingEvents = [];
+    this.pendingIndex = 0;
     this.stopVoices();
     this.clearTimers();
     this.positionBeat = 0;
@@ -4305,6 +4405,8 @@ const Transport = {
     this.playing = false;
     this.paused = true;
     this.session++;
+    this.pendingEvents = [];
+    this.pendingIndex = 0;
     this.stopVoices();
     this.clearTimers();
     this.positionBeat = clamp(pos, 0, loopBeats() - .0001);
@@ -4318,12 +4420,15 @@ const Transport = {
     this.playing = false;
     this.paused = false;
     this.session++;
+    this.pendingEvents = [];
+    this.pendingIndex = 0;
     this.stopVoices();
     this.clearTimers();
     this.positionBeat = 0;
     this.lastBar = -1;
     this.lastUnit = -1;
     updateTransportUI("stopped");
+    if (AudioEngine.ctx?.state === "running") setAudioUi(true, "声音已就绪 · 可播放");
     updatePlayhead(true);
   },
 
@@ -4334,7 +4439,7 @@ const Transport = {
     this.session++;
     this.stopVoices();
     this.clearTimers();
-    await this.play(pos, { keepAudition: true });
+    await this.play(pos, { keepAudition: true, fastRestart: true });
   },
 
   async setBpm(newBpm) {
@@ -4347,7 +4452,7 @@ const Transport = {
       this.session++;
       this.stopVoices();
       this.clearTimers();
-      await this.play(pos);
+      await this.play(pos, { fastRestart: true });
     } else {
       updateTransportUI(this.paused ? "paused" : "stopped");
     }
@@ -4364,7 +4469,7 @@ const Transport = {
       this.session++;
       this.stopVoices();
       this.clearTimers();
-      await this.play(pos);
+      await this.play(pos, { fastRestart: true });
     }
     toast(state.loop ? "循环播放已开启" : "循环播放已关闭，将在八小节末停止", "info", 2000);
   },
@@ -4503,10 +4608,10 @@ function updateTransportUI(mode) {
     primaryPause.classList.toggle("active", paused);
     primaryPause.disabled = !playing;
   }
-  if (primaryStop) primaryStop.disabled = !playing && !paused && Transport.positionBeat === 0;
+  if (primaryStop) primaryStop.disabled = !playing && !paused && !Transport.starting && Transport.positionBeat === 0;
   if (dockPlay) { dockPlay.classList.toggle("active", playing); dockPlay.disabled = playing || Transport.starting; }
   if (dockPause) dockPause.disabled = !playing;
-  if (dockStop) dockStop.disabled = !playing && !paused && Transport.positionBeat === 0;
+  if (dockStop) dockStop.disabled = !playing && !paused && !Transport.starting && Transport.positionBeat === 0;
   updateLoopButtons();
   for (const id of TRACK_IDS) {
     const dot = $(`.track-status[data-track='${id}']`);
@@ -7562,16 +7667,12 @@ function bindEvents() {
 
   // Audio can be suspended when the page/iframe is backgrounded or the
   // browser changes workspaces. A direct user gesture explicitly unlocks it.
-  const unlockAudio = async () => {
+  $("#btnAudioEnable")?.addEventListener("click", async () => {
     try {
       await AudioEngine.ensure();
-      toast("声音引擎已连接。现在可以播放或试听。", "info", 1800);
+      toast("声音引擎已连接。现在可以播放或试听。", "ok", 1800);
     } catch (_) {}
-  };
-  $("#btnAudioEnable")?.addEventListener("click", unlockAudio);
-  // The top-bar sound button is off-screen on narrow layouts, so the mobile
-  // dock carries a duplicate, reachable unlock control.
-  $("#dockAudioEnable")?.addEventListener("click", unlockAudio);
+  });
 
   // Playback
   $("#btnPlay")?.addEventListener("click", () => Transport.play());
