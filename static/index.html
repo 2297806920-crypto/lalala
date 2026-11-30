@@ -876,9 +876,30 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;transition-duration:.001ms!important;animation-duration:.001ms!important}
 }
+
+/* ChordLab UI v2 — lightweight, responsive editing workspace */
+.ui-bulk-details{margin-top:12px;border-top:1px solid var(--line-soft)}.ui-bulk-details>summary{cursor:pointer;padding:9px 0;color:var(--text-soft);font-weight:550;font-size:12px}.ui-bulk-details>summary span{font-size:10px;color:var(--muted);margin-left:7px}.ui-bulk-details .bulk-area{margin-top:0;border-top:0;padding-top:0}body[data-ui=pro] .ui-bulk-details>summary{display:none}body[data-ui=beginner] .brand-watermark{pointer-events:none!important;opacity:.045!important}
+@media(max-width:760px){body[data-ui=beginner] .global-actions{flex-wrap:nowrap!important;gap:3px}body[data-ui=beginner] .global-actions .ga-btn{flex:0 0 auto}body[data-ui=beginner] .global-actions #btnUndo span,body[data-ui=beginner] .global-actions #btnRedo span,body[data-ui=beginner] .global-actions #btnNewProject span{display:none}body[data-ui=beginner] .global-actions .mode-switch{flex:0 0 auto}}
+#timelinePanel,#pianoRollPanel,#cardInstruments,#teachingCard{scroll-margin-top:calc(var(--topbar-h) + 14px)}
+:root{--bg:#10141d;--bg-deep:#111620;--panel:#191f2c;--panel-2:#202837;--panel-3:#283244;--panel-4:#303c50;--line:#333d4d;--line-soft:#293242;--line-bright:#48566e;--text:#eef1f8;--text-soft:#d0d8e8;--muted:#aab6ca;--faint:#8897ad;--accent:#9eafff;--accent-soft:rgba(158,175,255,.12);--accent-line:rgba(158,175,255,.48);--chord:#e5bd82;--radius:12px;--rail:168px;--row-h:68px}
+body{font-size:13px;background:var(--bg)} body::before{display:none}
+.topbar{background:#151b26;backdrop-filter:none;box-shadow:none}.brand-strip{padding:12px 20px;gap:16px}.brand-mark{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent)}.brand-name{font-size:20px}.brand-sub{letter-spacing:.7px}.transport-strip{padding:0 20px;background:#151b26}.t-btn.primary{background:#8cdcb4;border-color:#8cdcb4;color:#101d18}.t-btn.primary:hover{background:#a3ebc8;color:#101d18}
+.panel,.tool-card{box-shadow:none;border-color:var(--line-soft)}.panel-head{padding:16px 18px 12px}.panel-title{font-size:17px}.panel-subtitle{font-size:12px;white-space:normal;line-height:1.45}.eyebrow{font-size:10px;color:var(--muted);letter-spacing:1px}.btn,.ga-btn{font-size:12px;min-height:32px}.btn.primary{background:var(--accent);border-color:var(--accent);color:#141a2e}.btn.primary:hover{background:#b8c5ff;color:#141a2e}.tool-card>summary{min-height:43px}.card-title{font-size:13px}.card-index{color:var(--accent)}.section-hint{font-size:11px}.tool-content{padding:12px}.qc-symbol{font-size:17px}.reco-reason,.reco-meta,.template-desc,.arrangement-hint,.mode-desc{font-size:11px}.reco-reason{color:var(--text-soft)}.style-btn{min-height:44px}.style-btn .st-en{font-size:12px}.field label{font-size:11px}.field select{height:34px;font-size:12px}.card-tail{font-size:10px}
+.mode-switch{display:inline-flex;border:1px solid var(--line);border-radius:8px;padding:3px;gap:2px;background:#111722;flex-shrink:0}.mode-switch button{padding:7px 10px;border-radius:5px;color:var(--muted);white-space:nowrap;font-size:12px;min-height:32px}.mode-switch button[aria-pressed=true]{background:var(--accent-soft);color:#dce3ff;font-weight:700}.mode-switch button:hover{color:var(--text)}
+.beginner-only{display:none}body[data-ui=beginner] .beginner-only{display:block}body[data-ui=beginner] .pro-only{display:none!important}
+body[data-ui=beginner] .app-shell{max-width:1480px;padding:20px 24px 0}body[data-ui=beginner] .workspace{grid-template-columns:minmax(0,1fr) 310px;gap:18px;align-items:start}body[data-ui=beginner] .center-stage{grid-column:1;grid-row:1;order:0;gap:16px}body[data-ui=beginner] .left-sidebar{grid-column:2;grid-row:1;order:1;display:flex;position:static;max-height:none;overflow:visible;gap:12px}body[data-ui=beginner] .teaching-sidebar{display:none}body[data-ui=beginner] .mobile-panel-switch{display:none}
+body[data-ui=beginner] .global-actions .ga-btn:not(#btnUndo):not(#btnRedo):not(#btnSave):not(#btnExportMidi):not(#btnHelp):not(#btnNewProject){display:none}body[data-ui=beginner] .global-actions .ga-sep{display:none}body[data-ui=beginner] .transport-strip .transpose-group{display:none}body[data-ui=beginner] .timeline-frame,body[data-ui=beginner] .timeline-foot{display:none}body[data-ui=beginner] .arrange-toolbar .separator,body[data-ui=beginner] .swap-form,body[data-ui=beginner] #btnFillSelected,body[data-ui=beginner] #btnClearChords,body[data-ui=beginner] #btnCopyChord,body[data-ui=beginner] #btnPasteChord{display:none}body[data-ui=beginner] .arrange-toolbar{padding:10px 16px;gap:8px;background:transparent;border-top:0}body[data-ui=beginner] .single-chord-form input{width:172px;min-height:33px;font-size:12px}body[data-ui=beginner] .bar-current-label{font-size:12px}body[data-ui=beginner] #selectedBarLabel{font-size:12px}
+.starter-banner{padding:2px 2px 4px}.starter-kicker{font-size:11px;letter-spacing:1.2px;color:var(--accent);font-weight:650}.starter-banner h1{font-size:clamp(24px,3vw,33px);font-weight:760;letter-spacing:-.6px;margin:5px 0 3px}.starter-banner p{font-size:13px;color:var(--muted);margin:0}.starter-banner .steps{display:flex;gap:6px;flex-wrap:wrap;margin-top:13px}.step-link{display:inline-flex;gap:7px;align-items:center;padding:7px 11px;border-radius:7px;background:var(--panel);border:1px solid var(--line);color:var(--text-soft);font-size:12px}.step-link b{color:var(--accent)}.step-link:hover{border-color:var(--accent-line)}
+.simple-chords{padding:0 16px 13px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.simple-bar{display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-width:0;min-height:93px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel-2);color:var(--text);transition:background .1s,border-color .1s}.simple-bar:hover{background:var(--panel-3);border-color:var(--line-bright)}.simple-bar.selected{border:2px solid var(--accent);padding:9px 11px;background:#2b354f}.simple-bar.current{box-shadow:inset 0 -4px #8cdcb4}.simple-bar .bar-top{font:11px var(--mono);color:var(--muted);display:flex;justify-content:space-between;align-items:center;width:100%}.simple-bar .bar-top i{font:10px var(--font);color:var(--accent);font-style:normal}.simple-bar .bar-chord{font-size:clamp(20px,2vw,27px);font-weight:720;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;line-height:1.3;color:var(--text)}.simple-bar .bar-meta{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.simple-bar .bar-meta b{font-weight:650;color:var(--chord)}
+#simplePalette{padding:0 16px 16px}body[data-ui=beginner] #cardChords{border:none;background:transparent;border-radius:0}body[data-ui=beginner] #cardChords>summary{display:none}body[data-ui=beginner] #cardChords .tool-content{padding:12px 0 0}body[data-ui=beginner] .quick-chord-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}body[data-ui=beginner] .quick-chord-main{grid-template-columns:minmax(0,1fr);padding:8px;gap:1px}body[data-ui=beginner] .quick-chord-main .qc-degree{width:auto;height:auto;border:0;background:none;justify-content:start;font-size:10px}body[data-ui=beginner] .qc-roman,body[data-ui=beginner] .qc-notes{display:none}body[data-ui=beginner] .qc-func{justify-self:start;padding:0;border:0;background:none;font-size:10px}body[data-ui=beginner] .qc-audition{width:30px}body[data-ui=beginner] .bulk-area textarea{font-size:12px;min-height:48px}body[data-ui=beginner] .bulk-label span:last-child{font-size:10px}
+body[data-ui=beginner] .pr-head-tools #btnQuantizeMelody,body[data-ui=beginner] .pr-head-tools #btnPlayAll{display:none}body[data-ui=beginner] .pr-toolbar{padding:10px 16px}body[data-ui=beginner] .pr-toolbar .pr-group:nth-child(3){display:none}body[data-ui=beginner] .pr-toolbar .btn{min-height:30px}body[data-ui=beginner] .pr-footer{font-size:11px}body[data-ui=beginner] .pr-scroll-shell{min-height:200px}body[data-ui=beginner] .reco-card:nth-child(n+4){display:none}body[data-ui=beginner] #cardRecommend .strategy-chips{display:none}body[data-ui=beginner] .reco-note{font-size:11px}body[data-ui=beginner] .reco-actions .btn{min-height:30px}body[data-ui=beginner] .reco-meta{display:none}body[data-ui=beginner] .reco-meta:first-of-type{display:block}body[data-ui=beginner] .brand-watermark{opacity:.09}
+@media(min-width:1200px){.simple-chords{grid-template-columns:repeat(8,minmax(0,1fr))}body[data-ui=beginner] .quick-chord-list{grid-template-columns:repeat(7,minmax(0,1fr))}}
+@media(max-width:1020px){body[data-ui=beginner] .workspace{grid-template-columns:minmax(0,1fr) 260px;gap:12px}body[data-ui=beginner] .app-shell{padding:14px 12px 0}.brand-strip{padding:10px 12px}.transport-strip{padding:0 12px}}
+@media(max-width:760px){body[data-ui=beginner] .workspace{grid-template-columns:minmax(0,1fr)}body[data-ui=beginner] .center-stage{grid-row:1;grid-column:1}body[data-ui=beginner] .left-sidebar{grid-row:2;grid-column:1}body[data-ui=beginner] .app-shell{padding:12px 10px 0}.brand-strip{gap:6px}.brand-name{font-size:16px}.mode-switch button{font-size:10px;padding:4px 6px;min-height:28px}.global-actions{flex-wrap:wrap}.panel-head{padding:12px}.panel-title{font-size:15px}.simple-chords{padding:0 10px 10px;gap:6px}.simple-bar{min-height:75px;padding:7px}.simple-bar.selected{padding:6px}.simple-bar .bar-chord{font-size:21px}.simple-bar .bar-meta{font-size:10px}.simple-bar .bar-top{font-size:10px}#simplePalette{padding:0 10px 10px}body[data-ui=beginner] .quick-chord-list{grid-template-columns:repeat(4,minmax(0,1fr))}body[data-ui=beginner] .single-chord-form{width:100%}body[data-ui=beginner] .single-chord-form input{flex:1;width:auto}body[data-ui=beginner] .pr-toolbar .pr-group:nth-child(3){display:flex}body[data-ui=beginner] .pr-head-tools .btn{font-size:10px}.starter-banner p{font-size:12px}.starter-banner h1{font-size:24px}.step-link{font-size:11px;padding:6px 8px}.transport-strip{padding:7px 9px}.brand-watermark{opacity:.09}}
+
 </style>
 </head>
-<body>
+<body data-ui="beginner">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2l2-6 3 13 3-16 3 12 2-3h3"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5 18.5 12 8 18.5Z"/></symbol>
@@ -943,6 +964,7 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
       <button class="ga-btn accent" id="btnExportMidi" type="button" title="导出标准 MIDI 多轨文件"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg><span>导出 MIDI</span></button>
       <span class="ga-sep" aria-hidden="true"></span>
       <button class="ga-btn" id="btnNewProject" type="button" title="新建练习"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>新建</span></button>
+      <div class="mode-switch" role="group" aria-label="工作区模式"><button type="button" id="uiBeginner" aria-pressed="true">新手</button><button type="button" id="uiPro" aria-pressed="false">专业</button></div>
       <button class="ga-btn" id="btnHelp" type="button" title="使用说明与项目数据"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span class="sr-only">帮助</span></button>
     </nav>
   </div>
@@ -1006,7 +1028,7 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
 <div class="app-shell">
   <main class="workspace" id="workspaceRoot" data-mobile-panel="tools">
     <aside class="sidebar left-sidebar" id="leftSidebar" aria-label="创作工具">
-      <details class="tool-card" open id="cardChords">
+      <span id="uiChordHome" hidden></span><details class="tool-card" open id="cardChords">
         <summary>
           <span class="card-index">01</span><span class="card-title">和弦快捷输入</span>
           <span class="card-tail"><span id="quickKeyBadge">C Ionian</span><svg class="disclosure"><use href="#i-chevron"/></svg></span>
@@ -1018,6 +1040,7 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
             <label class="switch-label" for="autoAdvanceToggle"><input type="checkbox" id="autoAdvanceToggle" checked> 填入后跳到下一小节</label>
             <span class="mini-chip" id="quickSeventhHint" title="七和弦与更丰富的色彩会在推荐与曲风编配中出现">三和弦视图</span>
           </div>
+          <details id="uiBulkDetails" class="ui-bulk-details"><summary>批量输入和弦 <span>名称 / 级数</span></summary>
           <div class="bulk-area">
             <div class="bulk-label"><span>文本批量输入</span><span>支持和弦名 / 罗马数字 / | 分隔</span></div>
             <textarea id="bulkChordInput" rows="3" spellcheck="false" placeholder="C G Am F C G F C&#10;或：I V vi IV I V IV I&#10;或：Dm7 G7 Cmaj7 Cmaj7 Dm7 G7 Cmaj7 Cmaj7"></textarea>
@@ -1027,6 +1050,7 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
             </div>
             <p class="feedback" id="bulkFeedback" aria-live="polite"></p>
           </div>
+          </details>
         </div>
       </details>
 
@@ -1135,18 +1159,20 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
     </aside>
 
     <section class="center-stage" aria-label="编曲工作区">
+      <div class="starter-banner beginner-only"><div class="starter-kicker">CHORDLAB / 啊呆 · 音乐实验室</div><h1>来，我们写一首歌吧。</h1><p>选一组和弦，写下旋律，听见自己的八小节 Demo。</p><div class="steps"><button class="step-link" id="uiStepChord" type="button"><b>01</b> 写和弦</button><button class="step-link" id="uiStepMelody" type="button"><b>02</b> 写旋律</button><button class="step-link" id="uiStepArrange" type="button"><b>03</b> 选配器</button><button class="step-link" id="uiStepPlay" type="button"><b>04</b> 试听</button></div></div>
       <section class="panel timeline-panel" id="timelinePanel">
         <div class="panel-head">
           <div class="panel-title-wrap">
             <div class="eyebrow">ARRANGEMENT · 8 BARS</div>
-            <h1 class="panel-title">八小节编曲时间轴</h1>
-            <div class="panel-subtitle">点击小节定位；拖动和弦左侧手柄可重排。播放指针与音频时钟同步。</div>
+            <h1 class="panel-title" id="uiTimelineTitle">01 · 我的和弦进行</h1>
+            <div class="panel-subtitle" id="uiTimelineHint">先选小节，再点下面的和弦。可随时修改。</div>
           </div>
           <div class="panel-tools">
             <span class="mini-chip"><span class="dot"></span><span id="timelineKeyChip">C Ionian · 4/4</span></span>
             <span class="mini-chip" id="timelineChordCount">8 个和弦</span>
           </div>
         </div>
+        <div class="beginner-only"><div class="simple-chords" id="simpleChordGrid" role="group" aria-label="八小节和弦"></div></div>
         <div class="arrange-toolbar" aria-label="小节和弦操作">
           <span class="bar-current-label">当前 <b id="selectedBarLabel">01</b> 小节</span>
           <button class="btn sm" id="btnCopyChord" type="button" title="复制当前小节和弦"><svg class="icon"><use href="#i-copy"/></svg>复制</button>
@@ -1165,6 +1191,7 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
             <button class="btn sm primary" type="submit">应用</button>
           </form>
         </div>
+        <div class="beginner-only" id="simplePalette"></div>
         <div class="timeline-frame">
           <div class="timeline-viewport" id="timelineViewport">
             <div class="timeline-grid" id="timelineGrid">
@@ -1188,7 +1215,7 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
         <div class="panel-head">
           <div class="panel-title-wrap">
             <div class="eyebrow">MELODY · PIANO ROLL</div>
-            <h2 class="panel-title">旋律钢琴卷帘</h2>
+            <h2 class="panel-title" id="uiMelodyTitle">02 · 我的旋律</h2>
             <div class="panel-subtitle">点击网格创建，拖动移动，拖动右缘改长度。绿色=和弦音，蓝灰=调内音，浅色=调外色彩。</div>
           </div>
           <div class="pr-head-tools">
@@ -1268,7 +1295,7 @@ dialog::backdrop{background:rgba(3,7,11,.72);backdrop-filter:blur(3px)}
     </div>
 
     <aside class="sidebar teaching-sidebar" id="teachingSidebar" aria-label="教学助手">
-      <details class="tool-card" open id="teachingCard">
+      <span id="uiTeacherHome" hidden></span><details class="tool-card" open id="teachingCard">
         <summary>
           <span class="card-index">T</span><span class="card-title">教学助手 · 即时分析</span>
           <span class="card-tail"><span id="teacherContext">第 1 小节</span><svg class="disclosure"><use href="#i-chevron"/></svg></span>
@@ -4581,6 +4608,8 @@ function updatePlayhead(force = false) {
     $$(".tl-lane.current, .tl-ruler.current").forEach(el => el.classList.remove("current"));
     $$(`.tl-lane[data-bar='${b.bar}'], .tl-ruler[data-bar='${b.bar}']`).forEach(el => el.classList.add("current"));
   }
+  const simpleCurrent=transportActive?b.bar:-1;
+  if(lastSimpleBar!==simpleCurrent || force) syncSimpleBars();
   Transport.lastUnit = b.unit;
   const playNow = Transport.playing || Transport.paused;
   for (const id of TRACK_IDS) {
@@ -5926,6 +5955,7 @@ function renderTimeline() {
     }
   });
   grid.innerHTML = html;
+  renderSimpleChords();
   if (viewport) viewport.scrollLeft = scrolled;
   updateQuickTarget();
   updatePlayhead();
@@ -6596,6 +6626,7 @@ function updateSelectedBar(bar, options = {}) {
   const next = clamp(bar, 0, 7);
   const changed = state.selectedBar !== next;
   state.selectedBar = next;
+  syncSimpleBars();
   if (changed) currentInversion = 0;
   $$(".tl-ruler.selected, .tl-lane.selected").forEach(el => el.classList.remove("selected"));
   $$(`.tl-ruler[data-bar='${next}'], .tl-lane[data-bar='${next}']`).forEach(el => el.classList.add("selected"));
@@ -8132,7 +8163,7 @@ function toggleTeachingPanel() {
   if (!card) return;
   card.open = !card.open;
   syncTeachingToggleLabel();
-  if (card.open) $("#teachingSidebar")?.scrollIntoView({ behavior:"smooth", block:"start" });
+  if (card.open) card.scrollIntoView({ behavior:"smooth", block:"start" });
 }
 
 /* ==========================================================
@@ -8161,6 +8192,7 @@ function setupTopbarObserver() {
 let mobileLayoutApplied = false;
 function setupMobileLayout() {
   if (window.innerWidth > 760) return;
+  if (document.body.dataset.ui === "beginner" && $("#simplePalette #cardChords")) { mobileLayoutApplied = true; return; }
   for (const id of ["#cardChords","#cardTemplates","#cardModes","#cardStyles","#cardInstruments"]) {
     const el = $(id);
     if (el) el.open = false;
@@ -8191,6 +8223,58 @@ function setMobilePanel(panel) {
     }
   }
 }
+
+/* UI v2 view only — shares the existing project and playback engine */
+let uiWorkspaceMode = "beginner";
+try { if(localStorage.getItem("ChordLab.workspace.v2") === "pro") uiWorkspaceMode = "pro"; } catch (_) {}
+function renderSimpleChords() {
+  const wrap = $("#simpleChordGrid"); if (!wrap) return;
+  wrap.innerHTML = state.chords.map((chord, bar) => {
+    const selected = bar === state.selectedBar;
+    const fn = chord ? degreeInfoForChord(chord).info?.short || "语境相关" : "";
+    const sym = chord ? chordSymbol(chord) : "+";
+    const roman = chord ? chordDegreeRoman(chord) : "";
+    return `<button type="button" class="simple-bar${selected?' selected':''}" data-simple-bar="${bar}" aria-pressed="${selected}" aria-label="第 ${bar+1} 小节 ${esc(sym)}"><span class="bar-top">${String(bar+1).padStart(2,'0')}<i>${selected?'编辑中':''}</i></span><span class="bar-chord">${esc(sym)}</span><span class="bar-meta">${chord?`<b>${esc(roman)}</b> · ${esc(fn)}`:'选择和弦'}</span></button>`;
+  }).join("");
+  syncSimpleBars();
+}
+let lastSimpleBar = -2;
+function syncSimpleBars() {
+  const current = (Transport.playing || Transport.paused) ? beatToBarBeat(Transport.playing?Transport.currentLoopBeat():Transport.positionBeat).bar : -1;
+  for(const el of $$("[data-simple-bar]")) {
+    const idx = Number(el.dataset.simpleBar); const selected = idx===state.selectedBar;
+    el.classList.toggle("selected",selected); el.setAttribute("aria-pressed",String(selected));
+    const label=el.querySelector(".bar-top i"); if(label && label.textContent!==(selected?"编辑中":"")) label.textContent=selected?"编辑中":"";
+    el.classList.toggle("current",idx===current);
+  }
+  lastSimpleBar=current;
+}
+function applyWorkspaceMode(mode) {
+  uiWorkspaceMode = mode === "pro" ? "pro" : "beginner";
+  const simple=uiWorkspaceMode === "beginner";
+  document.body.dataset.ui=uiWorkspaceMode;
+  try { localStorage.setItem("ChordLab.workspace.v2",uiWorkspaceMode); } catch (_) {}
+  $("#uiBeginner").setAttribute("aria-pressed",String(simple)); $("#uiPro").setAttribute("aria-pressed",String(!simple));
+  const chord=$("#cardChords"), teacher=$("#teachingCard");
+  $("#uiBulkDetails").open=!simple;
+  if(simple){$("#simplePalette").append(chord); $("#leftSidebar").append(teacher); chord.open=true; teacher.open=false; for(const id of ["cardTemplates","cardModes","cardStyles"]) $("#"+id).open=false; $("#cardRecommend").open=true; $("#cardInstruments").open=true;}
+  else {$("#uiChordHome").after(chord); $("#uiTeacherHome").after(teacher); for(const id of ["cardChords","cardRecommend","cardTemplates","cardModes","cardStyles","cardInstruments","teachingCard"]) $("#"+id).open=true;}
+  $("#uiTimelineTitle").textContent=simple?"01 · 我的和弦进行":"八小节编曲时间轴";
+  $("#uiTimelineHint").textContent=simple?"先选小节，再点下面的和弦。可随时修改。":"点击小节定位；拖动和弦左侧手柄可重排。";
+  $("#uiMelodyTitle").textContent=simple?"02 · 我的旋律":"旋律钢琴卷帘";
+  syncTeachingToggleLabel();
+  requestAnimationFrame(()=>{drawPianoRoll();drawPianoRollKeys();updatePlayhead(true);});
+}
+function bindWorkspaceMode(){
+  $("#uiBeginner").addEventListener("click",()=>applyWorkspaceMode("beginner"));
+  $("#uiPro").addEventListener("click",()=>applyWorkspaceMode("pro"));
+  $("#simpleChordGrid").addEventListener("click",ev=>{const target=ev.target.closest("[data-simple-bar]");if(target)setSelectedBar(Number(target.dataset.simpleBar));});
+  $("#uiStepChord").addEventListener("click",()=>$("#timelinePanel").scrollIntoView({block:"start",behavior:"smooth"}));
+  $("#uiStepMelody").addEventListener("click",()=>$("#pianoRollPanel").scrollIntoView({block:"start",behavior:"smooth"}));
+  $("#uiStepArrange").addEventListener("click",()=>{const el=$("#cardInstruments");el.open=true;el.scrollIntoView({block:"start",behavior:"smooth"});});
+  $("#uiStepPlay").addEventListener("click",()=>{if(!Transport.playing)Transport.play();});
+}
+
 function boot() {
   const restored = readStoredProject("auto");
   let bootMessage = "";
@@ -8219,6 +8303,8 @@ function boot() {
   bindEvents();
   setupTopbarObserver();
   setupMobileLayout();
+  bindWorkspaceMode();
+  applyWorkspaceMode(uiWorkspaceMode);
   const teachingCard = $("#teachingCard");
   if (teachingCard) teachingCard.addEventListener("toggle", syncTeachingToggleLabel);
   syncTeachingToggleLabel();
