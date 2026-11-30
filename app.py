@@ -7,6 +7,7 @@ Streamlit 的默认留白，并提供静态路径在反向代理下的可选绝�
 from __future__ import annotations
 
 import os
+from html import escape as html_escape
 
 import streamlit as st
 import streamlit.components.v1  # noqa: F401 — makes st.components.v1 available
@@ -99,6 +100,26 @@ st.markdown(
 )
 
 st.markdown("### 🎹 ChordLab｜写歌实验室")
-st.caption("八小节写歌工作台：点击页面内播放键开始；和弦、旋律、保存与导出都在下方工作区完成。")
+st.caption("八小节写歌工作台：和弦、旋律、保存与导出都在下方工作区完成。")
 
-st.components.v1.iframe(_embed_src(), height=920, scrolling=True)
+# Web Audio is tied to the lifetime/focus of its browsing context. Opening the
+# static app in a normal tab is the most reliable option when users switch
+# Streamlit/host workspaces or when an embedded iframe is backgrounded.
+static_src = _embed_src()
+st.markdown(
+    f"""
+    <div style="margin:.15rem 0 .45rem;display:flex;align-items:center;gap:.55rem;flex-wrap:wrap">
+      <a href="{html_escape(static_src, quote=True)}" target="_blank" rel="noopener noreferrer"
+         style="display:inline-block;padding:.35rem .65rem;border:1px solid #3c6f6b;border-radius:7px;
+                color:#73d9ca;text-decoration:none;font-size:.86rem">
+        ↗ 在独立标签页打开 ChordLab（推荐，音频更稳定）
+      </a>
+      <span style="color:#8a9aaa;font-size:.78rem">
+        切换浏览器标签或工作区后，若声音暂停，回到页面点击「启用声音」或「播放」即可恢复。
+      </span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.components.v1.iframe(static_src, height=920, scrolling=True)
