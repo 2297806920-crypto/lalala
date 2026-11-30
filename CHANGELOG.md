@@ -39,3 +39,13 @@
 - Compact navigation, collapsible batch input and tools, responsive layout, persistent mode choice when browser storage is available.
 - Audio synthesis and rolling scheduler unchanged.
 - Chromium content-rendering checks passed for mode switch, chord selection, insertion, batch input, recommendation, transport indicators and mobile width. Actual deployment and listening not verified.
+
+## Audio V3 — 离线音频缓存
+
+- 从 UI V2 重新解包；根目录和 static 前端同步。
+- `OfflineAudioContext` 逐轨渲染八小节，五条单声道音轨缓存，播放时只启动五个同步的 `AudioBufferSourceNode`，无实时音符调度。
+- 按作品音符、速度、调式和编配参数判定缓存；音量、静音、独奏保留实时更新。连续修改取消过期渲染，渲染中的暂停/停止也可取消启动。
+- 预渲染输出进行有限值检查、18ms 余弦端点淡入淡出、五轨合计峰值扫描和统一安全增益。
+- 取消实时 WaveShaper，修正部分鼓组瞬态及电钢琴相对时长。整段旋律、伴奏试听使用缓存；单音及单和弦仍为实时短试听。
+- Streamlit 外壳去掉重复标题和边距，iframe CSS 使用 100dvh，静态 URL 加入内容哈希缓存版本。
+- 不保证设备层音频故障消失；需实际部署和试听确认。

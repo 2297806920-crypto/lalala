@@ -7,7 +7,9 @@ Streamlit 的默认留白，并提供静态路径在反向代理下的可选绝�
 from __future__ import annotations
 
 import os
-from html import escape as html_escape
+from hashlib import sha256
+from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
 import streamlit as st
 import streamlit.components.v1  # noqa: F401 — makes st.components.v1 available
@@ -63,63 +65,38 @@ def _embed_src() -> str:
     return STATIC_RELATIVE_SRC
 
 
+# Use a versioned URL so an old browser/CDN cache cannot mask a frontend update.
+# Keep the URL path (and origin) unchanged for local project storage.
+static_src = _embed_src()
+version = sha256((Path(__file__).resolve().parent / "static" / "index.html").read_bytes()).hexdigest()[:12]
+parts = urlsplit(static_src)
+query = dict(parse_qsl(parts.query, keep_blank_values=True))
+query["v"] = version
+static_src = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+
+# One full-viewport iframe, with no duplicate Streamlit titles or page margins.
+# The frontend remains the only scrollable workspace.
 st.markdown(
     """
     <style>
       #MainMenu, footer, header[data-testid="stHeader"],
-      [data-testid="stToolbar"], [data-testid="stDecoration"] {
-        display: none !important;
+      [data-testid="stToolbar"], [data-testid="stDecoration"] { display:none !important; }
+      html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
+        margin:0 !important; padding:0 !important; overflow:hidden !important;
+        background:#0c1117 !important;
       }
-      [data-testid="stAppViewContainer"], [data-testid="stMain"] {
-        overflow-x: hidden !important;
+      .block-container, [data-testid="stMainBlockContainer"] {
+        width:100% !important; max-width:none !important; padding:0 !important; margin:0 !important;
       }
-      .block-container {
-        max-width: 100% !important;
-        padding: .55rem .9rem .25rem .9rem !important;
-      }
-      .stMarkdown h3 {
-        margin: 0 0 .1rem 0 !important;
-        font-size: 1.15rem !important;
-      }
-      .stMarkdown p, [data-testid="stCaptionContainer"] {
-        margin: 0 0 .35rem 0 !important;
-      }
+      [data-testid="stVerticalBlock"] {gap:0 !important;}
       iframe {
-        width: 100% !important;
-        display: block;
-        border: 0;
-      }
-      @media (max-width: 700px) {
-        .block-container { padding: .4rem .35rem .2rem .35rem !important; }
-        .stMarkdown h3 { font-size: 1.03rem !important; }
-        [data-testid="stCaptionContainer"] { font-size: .78rem !important; }
+        position:fixed !important; inset:0 !important; z-index:1000 !important;
+        display:block !important; width:100vw !important; max-width:none !important;
+        height:100vh !important; height:100dvh !important; max-height:none !important;
+        border:0 !important; margin:0 !important; padding:0 !important;
       }
     </style>
     """,
     unsafe_allow_html=True,
 )
-
-st.markdown("### 🎹 ChordLab｜写歌实验室")
-st.caption("八小节写歌工作台：和弦、旋律、保存与导出都在下方工作区完成。")
-
-# Web Audio is tied to the lifetime/focus of its browsing context. Opening the
-# static app in a normal tab is the most reliable option when users switch
-# Streamlit/host workspaces or when an embedded iframe is backgrounded.
-static_src = _embed_src()
-st.markdown(
-    f"""
-    <div style="margin:.15rem 0 .45rem;display:flex;align-items:center;gap:.55rem;flex-wrap:wrap">
-      <a href="{html_escape(static_src, quote=True)}" target="_blank" rel="noopener noreferrer"
-         style="display:inline-block;padding:.35rem .65rem;border:1px solid #3c6f6b;border-radius:7px;
-                color:#73d9ca;text-decoration:none;font-size:.86rem">
-        ↗ 在独立标签页打开 ChordLab（推荐，音频更稳定）
-      </a>
-      <span style="color:#8a9aaa;font-size:.78rem">
-        切换浏览器标签或工作区后，若声音暂停，回到页面点击「启用声音」或「播放」即可恢复。
-      </span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
 st.components.v1.iframe(static_src, height=920, scrolling=True)
