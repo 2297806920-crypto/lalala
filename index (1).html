@@ -4086,7 +4086,8 @@ function sourceStateKey(s = state) {
     bpm: s.bpm, timeSig: s.timeSig, style: s.style, accompInstrument: s.accompInstrument,
     perfPattern: s.perfPattern, bassMode: s.bassMode, drumPattern: s.drumPattern,
     swing: s.swing, guideInstrument: s.guideInstrument, melodyInstrument: s.melodyInstrument,
-    bassInstrument: s.bassInstrument, chords: s.chords, melody: s.melody, mode: s.mode, tonicPc: s.tonicPc
+    bassInstrument: s.bassInstrument, chords: s.chords, melody: s.melody, mode: s.mode, tonicPc: s.tonicPc,
+    trackVolumes: s.trackVolumes, trackMutes: s.trackMutes, trackSolos: s.trackSolos
   });
 }
 function currentArrangement(force = false) {
@@ -4213,9 +4214,52 @@ const StemCache = {
       let sum=0; for (const ch of channels) sum += Math.abs(ch[n]);
       if (sum>aggregate) aggregate=sum;
     }
-    const scale = Math.min(1, .72 / Math.max(.0001, aggregate));
-    for (const ch of channels) for(let n=0;n<ch.length;n++) ch[n] *= scale;
-    const result = {key,buffers,peaks,aggregate,scale,duration,frames,sampleRate:sr,totalBeats:arr.totalBeats,bpm:snapshot.bpm,renderMs:Math.round(performance.now()-start)};
+    const stemScale = Math.min(1, .72 / Math.max(.0001, aggregate));
+    for (const ch of channels) for(let n=0;n<ch.length;n++) ch[n] *= stemScale;
+
+    // Final mix is rendered before playback. The transport will play ONE
+    // stereo AudioBufferSourceNode, not five simultaneous stem sources.
+    const mixContext = new Offline(2, frames, sr);
+    const mixBuffer = mixContext.createBuffer(2, frames, sr);
+    const mixL = mixBuffer.getChannelData(0);
+    const mixR = mixBuffer.getChannelData(1);
+    const anySolo = TRACK_IDS.some(id => !!snapshot.trackSolos?.[id]);
+    const panByTrack = { guide:-.18, accomp:.08, melody:.16, bass:-.05, drums:0 };
+    const trackMix = {};
+    let mixPeak = 0;
+    for (let index=0; index<TRACK_IDS.length; index++) {
+      const id = TRACK_IDS[index];
+      const muted = !!snapshot.trackMutes?.[id] || (anySolo && !snapshot.trackSolos?.[id]);
+      const volume = Math.pow(clamp(Number(snapshot.trackVolumes?.[id] ?? 50),0,100)/100,1.62) * .78;
+      const pan = clamp(panByTrack[id] ?? 0,-1,1);
+      const leftGain = muted ? 0 : volume * Math.cos((pan + 1) * Math.PI / 4);
+      const rightGain = muted ? 0 : volume * Math.sin((pan + 1) * Math.PI / 4);
+      trackMix[id] = { muted, volume, pan };
+      const samples = buffers[id].getChannelData(0);
+      for (let n=0; n<frames; n++) {
+        const sample = samples[n];
+        mixL[n] += sample * leftGain;
+        mixR[n] += sample * rightGain;
+      }
+    }
+    // Leave digital headroom; never rely on a live limiter to repair clipping.
+    for (let n=0; n<frames; n++) {
+      mixPeak = Math.max(mixPeak, Math.abs(mixL[n]), Math.abs(mixR[n]));
+    }
+    const mixScale = mixPeak > .68 ? .68 / mixPeak : 1;
+    for (let n=0; n<frames; n++) {
+      mixL[n] *= mixScale;
+      mixR[n] *= mixScale;
+      if (!Number.isFinite(mixL[n]) || !Number.isFinite(mixR[n])) {
+        throw new Error("最终混音出现无效采样，请检查乐器或音符参数。");
+      }
+    }
+    const finalPeak = mixPeak * mixScale;
+    const result = {
+      key,buffers,mixBuffer,peaks,aggregate,scale:stemScale,mixPeak:finalPeak,
+      trackMix,duration,frames,sampleRate:sr,totalBeats:arr.totalBeats,bpm:snapshot.bpm,
+      renderMs:Math.round(performance.now()-start)
+    };
     if (!isCurrent()) return null;
     this.key=key; this.data=result; this.renders++;
     return result;
@@ -4296,15 +4340,26 @@ const Transport = {
     const offset=this.startBeat/data.totalBeats*data.duration;
     const t0=ctx.currentTime+.075;
     this.startCtxTime=t0;this.playing=true;this.paused=false;this.lastBar=-1;this.lastUnit=-1;this.naturalEndPending=false;
-    for(const track of TRACK_IDS) {
-      const src=ctx.createBufferSource(), fader=ctx.createGain();
-      src.buffer=data.buffers[track]; src.loop=this.loop; src.loopStart=0; src.loopEnd=data.duration;
-      fader.gain.setValueAtTime(0,t0);fader.gain.linearRampToValueAtTime(1,t0+.018);
-      src.connect(fader);fader.connect(AudioEngine.trackGains[track]);
-      const set=this.voices;set.add(src);
-      src.onended=()=>{set.delete(src);try{src.disconnect();fader.disconnect();}catch(_){};};
-      this.runs.push({src,fader,ctx});src.start(t0,offset);
-    }
+    // One source = one already-mixed stereo stream. No per-track source
+    // scheduling, panning or gain automation occurs during transport playback.
+    const src = ctx.createBufferSource();
+    const fader = ctx.createGain();
+    src.buffer = data.mixBuffer;
+    src.loop = this.loop;
+    src.loopStart = 0;
+    src.loopEnd = data.duration;
+    fader.gain.setValueAtTime(0, t0);
+    fader.gain.linearRampToValueAtTime(1, t0 + .012);
+    src.connect(fader);
+    fader.connect(AudioEngine.transportBus);
+    const set = this.voices;
+    set.add(src);
+    src.onended = () => {
+      set.delete(src);
+      try { src.disconnect(); fader.disconnect(); } catch (_) {}
+    };
+    this.runs.push({src,fader,ctx});
+    src.start(t0, offset);
     // AudioContext time, not JavaScript scheduling, governs playback.
     this.tick();updateTransportUI("playing");
   },
@@ -4344,9 +4399,15 @@ const Transport = {
   },
   async setBpm(newBpm) {
     const active=this.playing||this.starting;
-    const pos=this.currentLoopBeat();state.bpm=newBpm;invalidateArrangement();
-    if(active){this.startingToken++;this.starting=false;this.playing=false;this.paused=true;this.stopVoices();this.clearTimers();await this.play(pos);}
-    else{this.bpm=newBpm;updateTransportUI(this.paused?"paused":"stopped");}
+    const pos=this.currentLoopBeat();
+    state.bpm=newBpm;invalidateArrangement();
+    if(active){
+      this.pause();
+      this.positionBeat=clamp(pos,0,loopBeats()-.001);
+    }
+    this.bpm=newBpm;
+    updateTransportUI(this.paused?"paused":"stopped");
+    scheduleOfflineRender(950);
   },
   async toggleLoop() {
     const pos=this.currentLoopBeat(), active=this.playing||this.starting;
@@ -4454,14 +4515,15 @@ function updateTransportUI(mode) {
     primaryPlay.classList.toggle("active", playing);
     primaryPlay.setAttribute("aria-label", playing ? "正在播放" : paused ? "继续播放" : "播放");
     primaryPlay.setAttribute("aria-pressed", playing ? "true" : "false");
-    primaryPlay.disabled = playing || Transport.starting;
+    primaryPlay.disabled = playing || Transport.starting || offlineRenderPending;
+    primaryPlay.title = offlineRenderPending ? "正在生成完整音频，请稍候" : paused ? "继续播放" : "播放";
   }
   if (primaryPause) {
     primaryPause.classList.toggle("active", paused);
     primaryPause.disabled = !playing && !Transport.starting;
   }
   if (primaryStop) primaryStop.disabled = !playing && !paused && !Transport.starting && Transport.positionBeat === 0;
-  if (dockPlay) { dockPlay.classList.toggle("active", playing); dockPlay.disabled = playing || Transport.starting; }
+  if (dockPlay) { dockPlay.classList.toggle("active", playing); dockPlay.disabled = playing || Transport.starting || offlineRenderPending; }
   if (dockPause) dockPause.disabled = !playing && !Transport.starting;
   if (dockStop) dockStop.disabled = !playing && !paused && !Transport.starting && Transport.positionBeat === 0;
   updateLoopButtons();
@@ -4489,13 +4551,56 @@ function updateLoopButtons() {
   }
 }
 
+let offlineRenderTimer = null;
+let offlineRenderToken = 0;
+let offlineRenderPending = false;
+let offlineRenderStartedAt = 0;
+
+function scheduleOfflineRender(delay = 950) {
+  if (!appInitialized) return;
+  const token = ++offlineRenderToken;
+  if (offlineRenderTimer) clearTimeout(offlineRenderTimer);
+  if (Transport.playing || Transport.starting) Transport.pause();
+  offlineRenderPending = true;
+  setAudioUi(false, "作品已修改 · 等待生成完整音频");
+  updateTransportUI(Transport.paused ? "paused" : "stopped");
+  offlineRenderTimer = setTimeout(async () => {
+    offlineRenderTimer = null;
+    const snapshot = deepClone(state);
+    const key = sourceStateKey(snapshot);
+    const current = () => token === offlineRenderToken && sourceStateKey(state) === key;
+    offlineRenderStartedAt = performance.now();
+    setAudioUi(false, "正在生成完整混音…");
+    try {
+      const data = await StemCache.get(snapshot, current, (n,total,track) => {
+        if (!current()) return;
+        const name = TRACK_DEFS.find(t => t.id === track)?.name || track;
+        setAudioUi(false, `正在生成 ${n+1}/${total} · ${name}`);
+      });
+      if (!data || !current()) return;
+      offlineRenderPending = false;
+      const elapsed = ((performance.now() - offlineRenderStartedAt) / 1000).toFixed(1);
+      setAudioUi(AudioEngine.ctx?.state === "running", `完整音频已生成 · ${elapsed}s · 可以播放`);
+      updateTransportUI(Transport.paused ? "paused" : "stopped");
+    } catch (err) {
+      if (!current()) return;
+      offlineRenderPending = false;
+      console.error("[ChordLab] pre-render failed", err);
+      setAudioUi(false, "音频生成失败 · 修改后可重试");
+      updateTransportUI("stopped");
+      toast(`完整音频生成失败：${err.message}`, "error", 5200);
+    }
+  }, Math.max(150, delay));
+}
+
 let pendingResync = null;
 function schedulePlaybackResync(delay = 90) {
   invalidateArrangement();
   if (pendingResync) clearTimeout(pendingResync);
-  pendingResync = setTimeout(async () => {
+  pendingResync = setTimeout(() => {
     pendingResync = null;
-    if (Transport.playing || Transport.starting) await Transport.restartFromCurrent();
+    if (Transport.playing || Transport.starting) Transport.pause();
+    scheduleOfflineRender(850);
   }, delay);
 }
 
@@ -4691,6 +4796,7 @@ function scheduleAutosave() {
     autosaveTimerHandle = null;
     writeProjectToStorage("auto", { quiet: true });
   }, 520);
+  scheduleOfflineRender(950);
 }
 function updateSaveStatus() {
   const el = $("#saveStatus");
@@ -7388,6 +7494,7 @@ function setTrackVolume(trackId, value) {
     if (val) val.textContent = state.trackVolumes[trackId];
   }
   AudioEngine.updateMix(false);
+  scheduleAutosave();
 }
 
 /* ---------- delegated timeline events ---------- */
@@ -8141,6 +8248,8 @@ function boot() {
   updateSaveStatus();
   if (!restored) scheduleAutosave();
   updateTransportUI("stopped");
+  // Generate the first complete mix before the student presses Play.
+  scheduleOfflineRender(420);
   // Debug interface for local verification — not used by the UI.
   window.__ChordLabDebug = {
     getState: () => deepClone(state),
@@ -8191,7 +8300,12 @@ function boot() {
     },
     transport: Transport,
     engine: AudioEngine,
-    stemCache: StemCache
+    stemCache: StemCache,
+    getRenderStatus: () => ({
+      pending:offlineRenderPending, key:StemCache.key, renderMs:StemCache.data?.renderMs,
+      peak:StemCache.data?.mixPeak, channels:StemCache.data?.mixBuffer?.numberOfChannels,
+      duration:StemCache.data?.duration
+    })
   };
   setTimeout(() => toast(bootMessage, "info", 3800), 420);
   let pageLeaving = false;
